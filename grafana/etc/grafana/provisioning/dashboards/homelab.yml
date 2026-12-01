@@ -1,0 +1,12 @@
+apiVersion: 1
+
+providers:
+  - name: homelab
+    folder: Homelab
+    type: file
+    disableDeletion: false
+    allowUiUpdates: true
+    updateIntervalSeconds: 60
+    options:
+      # grafana-dashboards/ in this repo, mounted read-only by grafana.service
+      path: /var/lib/grafana-dashboards
