@@ -72,3 +72,33 @@ scrape_configs:
         target_label: __param_module
       - target_label: __address__
         replacement: blackbox-exporter:9115
+
+  # WAN latency/loss, hop by hop, at 10s resolution to catch short episodes.
+  # The cloud host (192.168.50.190) is exempt from the router's VPN, so these
+  # probes take the same path as the work laptop: LAN -> router -> KPN PPPoE.
+  - job_name: blackbox-wan
+    scrape_interval: 10s
+    scrape_timeout: 5s
+    metrics_path: /probe
+    params:
+      module: [icmp_wan]
+    static_configs:
+      - targets: ['192.168.50.1']
+        labels:
+          segment: lan          # baseline: this host -> router
+      - targets: ['195.190.228.4']
+        labels:
+          segment: isp_gateway  # KPN PPPoE gateway (first hop past the router)
+      - targets: ['195.121.1.34']
+        labels:
+          segment: isp_core     # KPN DNS resolver, inside KPN's network
+      - targets: ['1.1.1.1', '8.8.8.8', '9.9.9.9']
+        labels:
+          segment: internet     # past KPN peering
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__address__]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
