@@ -55,6 +55,12 @@ modules:
       - expect: "^:[^ ]+ 001"
   icmp:
     prober: icmp
+  icmp_wan:
+    prober: icmp
+    timeout: 4s
+    icmp:
+      preferred_ip_protocol: "ip4"
+      ip_protocol_fallback: false
   icmp_ttl5:
     prober: icmp
     timeout: 5s

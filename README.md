@@ -54,6 +54,10 @@ Two steps, run in order:
 ### Blackbox Exporter (`blackbox-exporter/config/blackbox.yml`)
 - HTTP probes for: homeassistant.home:8123, darwish.cloud.home/health, music.home/api/v1/ping
 - ICMP probes for: 192.168.50.1
+- WAN ICMP probes (`icmp_wan` module, Prometheus job `blackbox-wan`, every 10s), labelled by `segment`:
+  `lan` 192.168.50.1, `isp_gateway` 195.190.228.4 (KPN PPPoE gateway), `isp_core` 195.121.1.34 (KPN DNS),
+  `internet` 1.1.1.1 / 8.8.8.8 / 9.9.9.9. Comparing segments shows where latency or loss starts.
+  The KPN gateway can change after a PPPoE reconnect; check `nvram get wan0_gateway` on the router if `isp_gateway` starts failing.
 
 ### Nginx Reverse Proxy (on host, not in Docker)
 All Nginx site configs must be symlinked to `/etc/nginx/sites-enabled/` on the host for nginx to load them
