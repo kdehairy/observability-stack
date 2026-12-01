@@ -1,0 +1,305 @@
+{
+  "uid": "networking",
+  "title": "Networking",
+  "description": "WAN latency, packet loss and jitter per network segment (blackbox-wan probes), with router and mesh events from Loki.",
+  "tags": ["network", "wan", "mesh"],
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "version": 1,
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "ds_prometheus",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "hide": 0
+      },
+      {
+        "name": "ds_loki",
+        "label": "Loki",
+        "type": "datasource",
+        "query": "loki",
+        "hide": 0
+      },
+      {
+        "name": "segment",
+        "label": "Segment",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "${ds_prometheus}" },
+        "query": { "query": "label_values(probe_success{job=\"blackbox-wan\"}, segment)", "refId": "segment" },
+        "definition": "label_values(probe_success{job=\"blackbox-wan\"}, segment)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "current": { "text": ["All"], "value": ["$__all"] },
+        "sort": 1
+      }
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "name": "WAN link / PPPoE",
+        "datasource": { "type": "loki", "uid": "${ds_loki}" },
+        "enable": true,
+        "iconColor": "red",
+        "expr": "{job=\"router_syslog\", ident=~\"WAN\\\\(0\\\\)_Connection|pppd\"} |~ \"link (up|down)|Connect:|Connection terminated\" | json | line_format \"{{.message}}\"",
+        "target": {
+          "expr": "{job=\"router_syslog\", ident=~\"WAN\\\\(0\\\\)_Connection|pppd\"} |~ \"link (up|down)|Connect:|Connection terminated\" | json | line_format \"{{.message}}\"",
+          "refId": "wan"
+        }
+      },
+      {
+        "name": "Mesh backhaul drops",
+        "datasource": { "type": "loki", "uid": "${ds_loki}" },
+        "enable": true,
+        "iconColor": "orange",
+        "expr": "{job=\"router_syslog\"} |= \"cfg80211_disconnected\" | json | line_format \"{{.message}}\"",
+        "target": {
+          "expr": "{job=\"router_syslog\"} |= \"cfg80211_disconnected\" | json | line_format \"{{.message}}\"",
+          "refId": "mesh"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Internet RTT",
+      "description": "Average RTT to 1.1.1.1, 8.8.8.8 and 9.9.9.9 over the last minute.",
+      "gridPos": { "x": 0, "y": 0, "w": 4, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "${ds_prometheus}" },
+      "targets": [
+        { "refId": "A", "expr": "avg(avg_over_time(probe_icmp_duration_seconds{job=\"blackbox-wan\", phase=\"rtt\", segment=\"internet\"}[1m]))", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "yellow", "value": 0.03 }, { "color": "red", "value": 0.05 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none" }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "LAN / mesh RTT",
+      "description": "cloud -> router. cloud is wired to node CEF8, so this includes the 6 GHz wireless backhaul.",
+      "gridPos": { "x": 4, "y": 0, "w": 4, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "${ds_prometheus}" },
+      "targets": [
+        { "refId": "A", "expr": "avg(avg_over_time(probe_icmp_duration_seconds{job=\"blackbox-wan\", phase=\"rtt\", segment=\"lan\"}[1m]))", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "yellow", "value": 0.012 }, { "color": "red", "value": 0.02 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none" }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Packet loss (5m)",
+      "description": "Share of failed ICMP probes across all blackbox-wan targets over the last 5 minutes.",
+      "gridPos": { "x": 8, "y": 0, "w": 4, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "${ds_prometheus}" },
+      "targets": [
+        { "refId": "A", "expr": "avg(1 - avg_over_time(probe_success{job=\"blackbox-wan\"}[5m]))", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "yellow", "value": 0.01 }, { "color": "red", "value": 0.05 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none" }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Internet jitter (5m)",
+      "description": "Standard deviation of RTT to the internet targets over the last 5 minutes.",
+      "gridPos": { "x": 12, "y": 0, "w": 4, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "${ds_prometheus}" },
+      "targets": [
+        { "refId": "A", "expr": "avg(stddev_over_time(probe_icmp_duration_seconds{job=\"blackbox-wan\", phase=\"rtt\", segment=\"internet\"}[5m]))", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "yellow", "value": 0.008 }, { "color": "red", "value": 0.015 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none" }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Network alerts firing",
+      "description": "NetworkLatencyHigh, NetworkPacketLoss and NetworkJitterHigh alerts currently firing.",
+      "gridPos": { "x": 16, "y": 0, "w": 4, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "${ds_prometheus}" },
+      "targets": [
+        { "refId": "A", "expr": "count(ALERTS{alertname=~\"Network.*\", alertstate=\"firing\"}) or vector(0)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "red", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "graphMode": "none" }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "WAN link drops (24h)",
+      "description": "'WAN(0) link down' events in the router syslog over the last 24 hours. One a night (~03:45) is the normal PPPoE reconnect.",
+      "gridPos": { "x": 20, "y": 0, "w": 4, "h": 4 },
+      "datasource": { "type": "loki", "uid": "${ds_loki}" },
+      "targets": [
+        { "refId": "A", "expr": "sum(count_over_time({job=\"router_syslog\", ident=\"WAN(0)_Connection\"} |= \"link down\" [24h])) or vector(0)", "queryType": "instant" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "yellow", "value": 2 }, { "color": "red", "value": 4 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none" }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "RTT by segment",
+      "description": "If lan rises with everything else, the problem is the mesh/router. If lan is flat and isp_gateway or later rises, it is KPN or beyond.",
+      "gridPos": { "x": 0, "y": 4, "w": 24, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "${ds_prometheus}" },
+      "targets": [
+        { "refId": "A", "expr": "avg by (segment) (probe_icmp_duration_seconds{job=\"blackbox-wan\", phase=\"rtt\", segment=~\"$segment\"})", "legendFormat": "{{segment}}" }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "s", "min": 0, "custom": { "lineWidth": 1, "fillOpacity": 0, "spanNulls": false, "showPoints": "never" } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["mean", "p95", "max"] }, "tooltip": { "mode": "multi", "sort": "desc" } }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "RTT per target",
+      "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "${ds_prometheus}" },
+      "targets": [
+        { "refId": "A", "expr": "probe_icmp_duration_seconds{job=\"blackbox-wan\", phase=\"rtt\", segment=~\"$segment\"}", "legendFormat": "{{instance}} ({{segment}})" }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "s", "min": 0, "custom": { "lineWidth": 1, "fillOpacity": 0, "showPoints": "never" } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Packet loss by segment (1m)",
+      "gridPos": { "x": 12, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "${ds_prometheus}" },
+      "targets": [
+        { "refId": "A", "expr": "avg by (segment) (1 - avg_over_time(probe_success{job=\"blackbox-wan\", segment=~\"$segment\"}[1m]))", "legendFormat": "{{segment}}" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit", "min": 0, "max": 1,
+          "custom": { "drawStyle": "bars", "fillOpacity": 60, "lineWidth": 1, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Jitter by segment (RTT stddev, 1m)",
+      "gridPos": { "x": 0, "y": 21, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "${ds_prometheus}" },
+      "targets": [
+        { "refId": "A", "expr": "avg by (segment) (stddev_over_time(probe_icmp_duration_seconds{job=\"blackbox-wan\", phase=\"rtt\", segment=~\"$segment\"}[1m]))", "legendFormat": "{{segment}}" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s", "min": 0,
+          "custom": { "lineWidth": 1, "fillOpacity": 0, "showPoints": "never", "thresholdsStyle": { "mode": "dashed" } },
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "transparent", "value": null }, { "color": "red", "value": 0.015 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Router RTT, long history (30s probe)",
+      "description": "The original blackbox-probes ICMP check to the router. Lower resolution, but has history from before the blackbox-wan probes existed.",
+      "gridPos": { "x": 12, "y": 21, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "${ds_prometheus}" },
+      "targets": [
+        { "refId": "A", "expr": "probe_icmp_duration_seconds{job=\"blackbox-probes\", phase=\"rtt\"}", "legendFormat": "{{instance}}" }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "s", "min": 0, "custom": { "lineWidth": 1, "fillOpacity": 0, "showPoints": "never" } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 12,
+      "type": "logs",
+      "title": "Router WAN / PPPoE events",
+      "gridPos": { "x": 0, "y": 29, "w": 12, "h": 10 },
+      "datasource": { "type": "loki", "uid": "${ds_loki}" },
+      "targets": [
+        { "refId": "A", "expr": "{job=\"router_syslog\", host=~\"router.*\"} |~ \"WAN\\\\(0\\\\)|pppd|wanduck|Link (Up|DOWN)\" | json | line_format \"[{{.ident}}] {{.message}}\"" }
+      ],
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending", "enableLogDetails": true }
+    },
+    {
+      "id": 13,
+      "type": "logs",
+      "title": "Mesh & WiFi events",
+      "description": "Backhaul disconnects, channel/DFS changes and AiMesh re-syncs on the router and nodes.",
+      "gridPos": { "x": 12, "y": 29, "w": 12, "h": 10 },
+      "datasource": { "type": "loki", "uid": "${ds_loki}" },
+      "targets": [
+        { "refId": "A", "expr": "{job=\"router_syslog\"} |~ \"(?i)cfg80211_disconnected|channel switch|radar|dfs|amas|cfgsync|backhaul\" | json | line_format \"{{.host}} [{{.ident}}] {{.message}}\"" }
+      ],
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending", "enableLogDetails": true }
+    }
+  ]
+}

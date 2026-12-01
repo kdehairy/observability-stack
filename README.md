@@ -42,6 +42,10 @@ Two steps, run in order:
 - Intervals: 60s (general), 30s (AI targets and blackbox probes)
 - Routes alerts to alertmanager:9093
 - Reads rules from `/etc/prometheus/rules/*.yml`
+- `rules/network_alerts.yml` (all `warning`, per `segment`, 2m window with `for: 3m` so the nightly PPPoE reconnect doesn't fire):
+  - `NetworkLatencyHigh`: avg RTT above 20ms (lan), 25ms (isp_gateway/isp_core) or 50ms (internet)
+  - `NetworkPacketLoss`: more than 5% of probes failing
+  - `NetworkJitterHigh`: RTT standard deviation above 15ms
 
 ### Alertmanager (`alertmanager/config/alertmanager.yml`)
 - Routes alerts via `ntfy.sh` webhooks:
@@ -59,6 +63,11 @@ Two steps, run in order:
   `internet` 1.1.1.1 / 8.8.8.8 / 9.9.9.9. Comparing segments shows where latency or loss starts.
   The KPN gateway can change after a PPPoE reconnect; check `nvram get wan0_gateway` on the router if `isp_gateway` starts failing.
 
+### Grafana dashboards (`grafana-dashboards/`)
+- Dashboard JSON files here are provisioned into the `Homelab` folder by `grafana/etc/grafana/provisioning/dashboards/homelab.yml` (rescanned every 60s; UI edits are allowed but get overwritten when the file changes)
+- `networking.json` (uid `networking`): RTT, packet loss and jitter per `segment` from the `blackbox-wan` probes, the older 30s router probe for long history, and router WAN/PPPoE and mesh/WiFi events from Loki (also shown as annotations)
+- Dashboards pick their Prometheus and Loki datasources through the `ds_prometheus`/`ds_loki` variables, so no datasource UIDs are hard-coded
+
 ### Nginx Reverse Proxy (on host, not in Docker)
 All Nginx site configs must be symlinked to `/etc/nginx/sites-enabled/` on the host for nginx to load them
 - Sites with `listen 443 ssl` (`homeassistant.conf`, `openwebui.conf`) share SSL/HTTP2 settings via `nginx/snippets/ssl-params.conf`, which must also be symlinked to `/etc/nginx/snippets/ssl-params.conf` on the host
@@ -70,6 +79,7 @@ All services bind mount `${BASE_DIR}`/`${DATA_DIR}` directories directly into th
 - `prometheus/prometheus/` → container `/prometheus` (TSDB)
 - `grafana/var/lib/grafana/` → container `/var/lib/grafana`
 - `grafana/etc/grafana/` → container `/etc/grafana`
+- `grafana-dashboards/` → container `/var/lib/grafana-dashboards` (read-only)
 - `blackbox-exporter/config/` → container `/config`
 - `alertmanager/config/` → container `/etc/alertmanager`
 - `alertmanager/` (data dir) → container `/alertmanager`

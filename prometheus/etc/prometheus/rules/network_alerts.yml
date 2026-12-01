@@ -1,0 +1,44 @@
+# Alerts on the blackbox-wan ICMP probes (see prometheus.yml, job blackbox-wan).
+#
+# Baseline (Dec 2026): lan ~5 ms (cloud is wired to mesh node CEF8, so this
+# includes the 6 GHz wireless backhaul), KPN gateway/DNS ~5 ms, internet ~10 ms.
+#
+# Every rule aggregates by `segment`, so the alert says where the problem
+# starts: lan (mesh/router), isp_gateway/isp_core (KPN), internet (beyond KPN).
+# Windows are 2m with `for: 3m`, so the nightly ~40s PPPoE reconnect does not fire.
+groups:
+  - name: network
+    rules:
+      - alert: NetworkLatencyHigh
+        expr: |
+          (avg by (segment) (avg_over_time(probe_icmp_duration_seconds{job="blackbox-wan", phase="rtt", segment="lan"}[2m])) > 0.020)
+          or
+          (avg by (segment) (avg_over_time(probe_icmp_duration_seconds{job="blackbox-wan", phase="rtt", segment=~"isp_gateway|isp_core"}[2m])) > 0.025)
+          or
+          (avg by (segment) (avg_over_time(probe_icmp_duration_seconds{job="blackbox-wan", phase="rtt", segment="internet"}[2m])) > 0.050)
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High latency on {{ $labels.segment }}: {{ $value | humanizeDuration }}"
+          description: "Average ICMP RTT to the {{ $labels.segment }} segment has been above its threshold (lan 20ms, isp 25ms, internet 50ms) for 3 minutes."
+
+      - alert: NetworkPacketLoss
+        expr: |
+          avg by (segment) (1 - avg_over_time(probe_success{job="blackbox-wan"}[2m])) > 0.05
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Packet loss on {{ $labels.segment }}: {{ $value | humanizePercentage }}"
+          description: "More than 5% of ICMP probes to the {{ $labels.segment }} segment have failed for 3 minutes."
+
+      - alert: NetworkJitterHigh
+        expr: |
+          avg by (segment) (stddev_over_time(probe_icmp_duration_seconds{job="blackbox-wan", phase="rtt"}[2m])) > 0.015
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High jitter on {{ $labels.segment }}: {{ $value | humanizeDuration }}"
+          description: "RTT standard deviation to the {{ $labels.segment }} segment has been above 15ms for 3 minutes. Video calls degrade noticeably at this level."
