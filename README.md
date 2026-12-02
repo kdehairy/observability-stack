@@ -39,6 +39,8 @@ Two steps, run in order:
 ### Prometheus (`prometheus/etc/prometheus/prometheus.yml`)
 - Scrapes: homeassistant.home:8123 (`/api/prometheus`), telegraf.cloud.home:9292 (`/metrics`), ai.home:9100, ai.home:5000
 - `ai-llama` job: llama.cpp router metrics at `model.cloud.home/metrics`, one target per router model preset (currently just `Baloza-v0.3`), passed as `?model=<name>&autoload=false` so a scrape never loads or evicts a model. Add/remove a target when presets change in ai-stack's `services/llama/models.ini`; a target for a preset that no longer exists returns HTTP 400 and shows as `up=0`
+- `tang` job: Blackbox probe of the Tang server on the Pi (`tango`, `http://192.168.50.82/adv`, module `http_tang_adv`), every 30s. The NUC unlocks its disk through Tang at boot, and the Pi's firewall only lets this host reach port 80, so the probe tests the exact path the NUC's initramfs uses
+- `tango-node` job: node_exporter on the Pi (`192.168.50.82:9100`, every 60s). It's installed by `homelab/Tang/ansible` (`site.yml --tags monitoring,firewall`), whose firewall opens 9100 to this host only. Both Tang jobs label their series `instance="tango"`
 - Intervals: 60s (general), 30s (AI targets and blackbox probes)
 - Routes alerts to alertmanager:9093
 - Reads rules from `/etc/prometheus/rules/*.yml`
@@ -46,6 +48,10 @@ Two steps, run in order:
   - `NetworkLatencyHigh`: avg RTT above 20ms (lan), 25ms (isp_gateway/isp_core) or 50ms (internet)
   - `NetworkPacketLoss`: more than 5% of probes failing
   - `NetworkJitterHigh`: RTT standard deviation above 15ms
+- `rules/tang_alerts.yml`:
+  - `TangDown` (`critical`, 2m): `/adv` probe failing. While it fires, the NUC can't unlock by itself on reboot. `ProbeDown` skips the `tang` job, so this doesn't alert twice
+  - `TangHostExporterDown` (`warning`, 5m), `TangHostDiskLow` (`warning`, root below 15% free for 15m), `TangHostTemperatureHigh` (`warning`, SoC above 75°C for 10m)
+  - `TangHostRebootRequired` (`info`, 1h): an update needs a reboot. Unattended upgrades on the Pi never reboot it by themselves
 
 ### Alertmanager (`alertmanager/config/alertmanager.yml`)
 - Routes alerts via `ntfy.sh` webhooks:
@@ -58,6 +64,7 @@ Two steps, run in order:
 ### Blackbox Exporter (`blackbox-exporter/config/blackbox.yml`)
 - HTTP probes for: homeassistant.home:8123, darwish.cloud.home/health, music.home/api/v1/ping
 - ICMP probes for: 192.168.50.1
+- `http_tang_adv` module: HTTP 200 **and** a body containing `"payload"` (Tang's signed advertisement), so another server answering on that address fails the probe
 - WAN ICMP probes (`icmp_wan` module, Prometheus job `blackbox-wan`, every 10s), labelled by `segment`:
   `lan` 192.168.50.1, `isp_gateway` 195.190.228.4 (KPN PPPoE gateway), `isp_core` 195.121.1.34 (KPN DNS),
   `internet` 1.1.1.1 / 8.8.8.8 / 9.9.9.9. Comparing segments shows where latency or loss starts.
@@ -66,6 +73,7 @@ Two steps, run in order:
 ### Grafana dashboards (`grafana-dashboards/`)
 - Dashboard JSON files here are provisioned into the `Homelab` folder by `grafana/etc/grafana/provisioning/dashboards/homelab.yml` (rescanned every 60s; UI edits are allowed but get overwritten when the file changes)
 - `networking.json` (uid `networking`): RTT, packet loss and jitter per `segment` from the `blackbox-wan` probes, the older 30s router probe for long history, and router WAN/PPPoE and mesh/WiFi events from Loki (also shown as annotations)
+- `tang.json` (uid `tang`): Tang up/down and response time as seen from the NUC, plus the Pi's uptime (reboots shown as annotations), SoC temperature, CPU, memory, root free space and pending reboot
 - Dashboards pick their Prometheus and Loki datasources through the `ds_prometheus`/`ds_loki` variables, so no datasource UIDs are hard-coded
 
 ### Nginx Reverse Proxy (on host, not in Docker)
@@ -98,6 +106,7 @@ Services also resolve via `.local` and `.cloud.home` FQDNs on the host's DNS:
 - `telegraf.cloud.home:9292` (Telegraf)
 - `ai.home:9100` (Node exporter)
 - `ai.home:5000` (AMD GPU exporter)
+- `192.168.50.82` (Tang Pi, `tango`): `/adv` on port 80 via Blackbox, node_exporter on 9100. By IP, as the Pi has no DNS name here
 - `grafana.cloud.home` (via Nginx)
 - `prometheus.cloud.home` (via Nginx)
 - `192.168.50.0/24` LAN for ICMP probes (Blackbox Exporter)

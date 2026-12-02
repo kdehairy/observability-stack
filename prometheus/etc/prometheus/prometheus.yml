@@ -73,6 +73,34 @@ scrape_configs:
       - target_label: __address__
         replacement: blackbox-exporter:9115
 
+  # Tang server on the Pi (tango). The NUC (this host) unlocks its disk through
+  # it at boot, and the Pi's firewall only lets the NUC reach port 80, so this
+  # probe tests the same path the NUC's initramfs uses.
+  - job_name: tang
+    scrape_interval: 30s
+    metrics_path: /probe
+    params:
+      module: [http_tang_adv]
+    static_configs:
+      - targets: ['http://192.168.50.82/adv']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: instance
+        replacement: tango
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # Host metrics of the Tang Pi (prometheus-node-exporter, installed by
+  # homelab/Tang/ansible; its firewall opens 9100 to this host only).
+  - job_name: tango-node
+    scrape_interval: 60s
+    static_configs:
+      - targets: ['192.168.50.82:9100']
+    relabel_configs:
+      - target_label: instance
+        replacement: tango
+
   # WAN latency/loss, hop by hop, at 10s resolution to catch short episodes.
   # The cloud host (192.168.50.190) is exempt from the router's VPN, so these
   # probes take the same path as the work laptop: LAN -> router -> KPN PPPoE.

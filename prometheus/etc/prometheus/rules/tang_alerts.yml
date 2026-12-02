@@ -1,0 +1,58 @@
+# Alerts for the Tang server on the Pi (tango, 192.168.50.82).
+#
+# The NUC (cloud) unlocks its LUKS disk at boot by asking Tang for its key. If
+# Tang is down when the NUC reboots, the NUC waits at the passphrase prompt
+# until someone types it (or Tang comes back within the initramfs' 10 minutes).
+# Jobs: `tang` (blackbox probe of /adv, see prometheus.yml) and `tango-node`
+# (prometheus-node-exporter on the Pi).
+groups:
+  - name: tang
+    rules:
+      - alert: TangDown
+        expr: probe_success{job="tang"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Tang on {{ $labels.instance }} is not answering"
+          description: "http://192.168.50.82/adv has failed for 2 minutes. While Tang is down, the NUC can't unlock its disk by itself on reboot: don't reboot it, or be ready to type the passphrase. Check `systemctl status tangd.socket` on the Pi."
+
+      - alert: TangHostExporterDown
+        expr: up{job="tango-node"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No host metrics from {{ $labels.instance }}"
+          description: "node_exporter on the Tang Pi hasn't answered for 5 minutes. If TangDown fires too, the Pi itself is probably down or off the network."
+
+      - alert: TangHostDiskLow
+        expr: |
+          node_filesystem_avail_bytes{job="tango-node", mountpoint="/"}
+            / node_filesystem_size_bytes{job="tango-node", mountpoint="/"} < 0.15
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Root filesystem on {{ $labels.instance }} is {{ $value | humanizePercentage }} free"
+          description: "Less than 15% free on the Tang Pi's root filesystem. Tang needs very little, so check for logs or apt caches filling it."
+
+      - alert: TangHostTemperatureHigh
+        expr: max by (instance) (node_thermal_zone_temp{job="tango-node"}) > 75
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} is at {{ $value }}°C"
+          description: "The Tang Pi's SoC has been above 75°C for 10 minutes. A Pi 4 starts throttling at 80°C."
+
+      # Unattended upgrades never reboot the Pi (the NUC depends on Tang), so
+      # this is the reminder to reboot it by hand.
+      - alert: TangHostRebootRequired
+        expr: node_reboot_required{job="tango-node"} > 0
+        for: 1h
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.instance }} needs a reboot"
+          description: "An installed update (usually a kernel) needs a reboot of the Tang Pi. Pick a moment when the NUC isn't rebooting, then `sudo reboot` the Pi."

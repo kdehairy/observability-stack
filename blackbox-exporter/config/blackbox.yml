@@ -3,6 +3,16 @@ modules:
     prober: http
     http:
       preferred_ip_protocol: "ip4"
+  # Tang (tango, 192.168.50.82): /adv must return its signed advertisement,
+  # a JWS whose JSON has a "payload". A plain 200 from something else fails.
+  http_tang_adv:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: "ip4"
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp:
+        - '"payload"'
   http_post_2xx:
     prober: http
     http:
