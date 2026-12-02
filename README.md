@@ -40,7 +40,7 @@ Two steps, run in order:
 - Scrapes: homeassistant.home:8123 (`/api/prometheus`), telegraf.cloud.home:9292 (`/metrics`), ai.home:9100, ai.home:5000
 - `ai-llama` job: llama.cpp router metrics at `model.cloud.home/metrics`, one target per router model preset (currently just `Baloza-v0.3`), passed as `?model=<name>&autoload=false` so a scrape never loads or evicts a model. Add/remove a target when presets change in ai-stack's `services/llama/models.ini`; a target for a preset that no longer exists returns HTTP 400 and shows as `up=0`
 - `tang` job: Blackbox probe of the Tang server on the Pi (`tango`, `http://192.168.50.82/adv`, module `http_tang_adv`), every 30s. The NUC unlocks its disk through Tang at boot, and the Pi's firewall only lets this host reach port 80, so the probe tests the exact path the NUC's initramfs uses
-- `tango-node` job: node_exporter on the Pi (`192.168.50.82:9100`, every 60s). It's installed by `homelab/Tang/ansible` (`site.yml --tags monitoring,firewall`), whose firewall opens 9100 to this host only. Both Tang jobs label their series `instance="tango"`
+- `tango-node` job: node_exporter on the Pi (`192.168.50.82:9100`, every 60s). It's installed by `homelab/tang/ansible` (`site.yml --tags monitoring,firewall`), whose firewall opens 9100 to this host only. Both Tang jobs label their series `instance="tango"`
 - Intervals: 60s (general), 30s (AI targets and blackbox probes)
 - Routes alerts to alertmanager:9093
 - Reads rules from `/etc/prometheus/rules/*.yml`
