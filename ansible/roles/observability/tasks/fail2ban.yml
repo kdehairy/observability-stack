@@ -1,0 +1,14 @@
+---
+- name: Install fail2ban jails and filters
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/fail2ban/{{ item | dirname | basename }}/{{ item | basename }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: >-
+    {{ (query('fileglob', repo_dir ~ '/fail2ban/jail.d/*.conf')
+        + query('fileglob', repo_dir ~ '/fail2ban/filter.d/*.conf')) | sort }}
+  loop_control:
+    label: "{{ item | dirname | basename }}/{{ item | basename }}"
+  notify: Reload fail2ban

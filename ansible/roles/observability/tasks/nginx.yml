@@ -1,0 +1,52 @@
+---
+- name: Install nginx.conf
+  ansible.builtin.copy:
+    src: "{{ repo_dir }}/nginx/nginx.conf"
+    dest: /etc/nginx/nginx.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Copy sites and snippets
+  ansible.builtin.copy:
+    src: "{{ repo_dir }}/nginx/{{ item }}/"
+    dest: "{{ install_dir }}/nginx/{{ item }}/"
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+  loop: [sites-available, snippets]
+  notify: Reload nginx
+
+- name: Create /etc/nginx/sites-enabled and snippets
+  ansible.builtin.file:
+    path: "/etc/nginx/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [sites-enabled, snippets]
+
+# Replaces the old links into the git checkout.
+- name: Enable sites
+  ansible.builtin.file:
+    src: "{{ install_dir }}/nginx/sites-available/{{ item | basename }}"
+    dest: "/etc/nginx/sites-enabled/{{ item | basename }}"
+    state: link
+    force: true
+  loop: "{{ query('fileglob', repo_dir ~ '/nginx/sites-available/*') | sort }}"
+  loop_control:
+    label: "{{ item | basename }}"
+  notify: Reload nginx
+
+- name: Link snippets
+  ansible.builtin.file:
+    src: "{{ install_dir }}/nginx/snippets/{{ item | basename }}"
+    dest: "/etc/nginx/snippets/{{ item | basename }}"
+    state: link
+    force: true
+  loop: "{{ query('fileglob', repo_dir ~ '/nginx/snippets/*') | sort }}"
+  loop_control:
+    label: "{{ item | basename }}"
+  notify: Reload nginx

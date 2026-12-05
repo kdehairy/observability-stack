@@ -1,3 +1,5 @@
+# {{ ansible_managed }}
+# Source: observability-stack/ansible/roles/observability/templates/units/alertmanager.service.j2
 [Unit]
 Description=Alertmanager (standalone container)
 Requires=docker.service
@@ -5,25 +7,24 @@ After=docker.service
 
 [Service]
 Type=simple
-EnvironmentFile=${CONF_DEST}
-WorkingDirectory=${BASE_DIR}
+WorkingDirectory={{ install_dir }}
 ExecStartPre=-/usr/bin/docker rm -f alertmanager
 ExecStart=/usr/bin/docker run --rm --name alertmanager \
   --network monitoring_network \
   --log-opt max-size=10m \
   --log-opt max-file=3 \
-  -u ${PUID}:${PGID} \
-  -p ${ALERTMANAGER_PORT}:9093 \
-  -v ${BASE_DIR}/alertmanager/config:/etc/alertmanager \
-  -v ${DATA_DIR}/alertmanager:/alertmanager \
+  -u {{ puid }}:{{ pgid }} \
+  -p {{ ports.alertmanager }}:9093 \
+  -v {{ install_dir }}/alertmanager/config:/etc/alertmanager \
+  -v {{ data_dir }}/alertmanager:/alertmanager \
   prom/alertmanager \
   --config.file=/etc/alertmanager/alertmanager.yml \
   --storage.path=/alertmanager
 ExecStop=/usr/bin/docker stop alertmanager
 Restart=always
 RestartSec=10s
-User=${PUID}
-Group=${PGID}
+User={{ puid }}
+Group={{ pgid }}
 
 [Install]
 WantedBy=multi-user.target

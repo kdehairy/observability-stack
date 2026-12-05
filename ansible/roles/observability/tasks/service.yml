@@ -1,0 +1,92 @@
+---
+# One container: its configs, data dirs and systemd unit. Imported once per
+# service from main.yml with `svc_name` set.
+- name: "{{ svc_name }} | Copy configs"
+  ansible.builtin.copy:
+    src: "{{ repo_dir }}/{{ item.src }}/"
+    dest: "{{ install_dir }}/{{ item.src }}/"
+    owner: "{{ monitoring_user }}"
+    group: "{{ monitoring_user }}"
+    mode: "0644"
+    directory_mode: "0755"
+  loop: "{{ observability_services[svc_name].configs }}"
+  loop_control:
+    label: "{{ item.src }}"
+  register: svc_config
+
+# Alertmanager has no config tree to copy, so nothing else creates this.
+- name: "{{ svc_name }} | Create the alertmanager config directory"
+  ansible.builtin.file:
+    path: "{{ install_dir }}/alertmanager/config"
+    state: directory
+    owner: "{{ monitoring_user }}"
+    group: "{{ monitoring_user }}"
+    mode: "0755"
+  when: svc_name == 'alertmanager'
+
+- name: "{{ svc_name }} | Render alertmanager.yml"
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: "{{ install_dir }}/alertmanager/config/alertmanager.yml"
+    owner: "{{ monitoring_user }}"
+    group: "{{ monitoring_user }}"
+    mode: "0644"
+  when: svc_name == 'alertmanager'
+  register: svc_alertmanager_config
+
+# Kept out of the world-readable unit file. systemd reads it as root, and the
+# unit passes it to the container with `-e VAR` (no value on the command line).
+- name: "{{ svc_name }} | Write the Grafana admin password env file"
+  ansible.builtin.copy:
+    content: "GF_SECURITY_ADMIN_PASSWORD={{ grafana_admin_password }}\n"
+    dest: "{{ install_dir }}/grafana/grafana.env"
+    owner: root
+    group: root
+    mode: "0600"
+  when: svc_name == 'grafana'
+  no_log: true
+  diff: false
+  register: svc_env
+
+# Data dirs are only created when missing: no chown, no mode change, no
+# recurse over existing data.
+- name: "{{ svc_name }} | Check data directories"
+  ansible.builtin.stat:
+    path: "{{ data_dir }}/{{ item }}"
+  loop: "{{ observability_services[svc_name].data }}"
+  register: svc_data
+
+- name: "{{ svc_name }} | Create missing data directories"
+  ansible.builtin.file:
+    path: "{{ item.stat.path | default(data_dir ~ '/' ~ item.item) }}"
+    state: directory
+    owner: "{{ monitoring_user }}"
+    group: "{{ monitoring_user }}"
+    mode: "0755"
+  loop: "{{ svc_data.results }}"
+  loop_control:
+    label: "{{ data_dir }}/{{ item.item }}"
+  when: not item.stat.exists
+
+- name: "{{ svc_name }} | Install the systemd unit"
+  ansible.builtin.template:
+    src: "units/{{ svc_name }}.service.j2"
+    dest: "/etc/systemd/system/{{ svc_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  register: svc_unit
+
+# Restart only when something this service reads changed.
+- name: "{{ svc_name }} | Enable and (re)start"
+  ansible.builtin.systemd_service:
+    name: "{{ svc_name }}.service"
+    enabled: true
+    daemon_reload: "{{ svc_unit is changed }}"
+    state: "{{ 'restarted' if svc_needs_restart else 'started' }}"
+  vars:
+    svc_needs_restart: >-
+      {{ svc_unit is changed
+         or svc_alertmanager_config is changed
+         or svc_env is changed
+         or (svc_config.results | selectattr('changed') | selectattr('item.restart') | list | length > 0) }}

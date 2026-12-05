@@ -1,0 +1,9 @@
+---
+- name: Install the nginx log rotation config
+  ansible.builtin.copy:
+    src: "{{ repo_dir }}/nginx/logrotate.d/monitoring-stack.conf"
+    dest: /etc/logrotate.d/monitoring-stack
+    owner: root
+    group: root
+    mode: "0644"
+    validate: logrotate --debug %s

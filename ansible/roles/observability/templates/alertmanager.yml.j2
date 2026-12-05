@@ -1,3 +1,4 @@
+# {{ ansible_managed }}
 global:
   resolve_timeout: 5m
 
@@ -23,10 +24,10 @@ receivers:
   # inline templating mode. See ntfy-template.yml for details.
   - name: ntfy
     webhook_configs:
-      - url: 'https://ntfy.sh/kdehairy_uptime_alert?${NTFY_QUERY}'
+      - url: 'https://ntfy.sh/kdehairy_uptime_alert?{{ ntfy_query }}'
         send_resolved: true
 
   - name: ntfy-grafana
     webhook_configs:
-      - url: 'https://ntfy.sh/kdehairy_home_monitors?${NTFY_QUERY}'
+      - url: 'https://ntfy.sh/kdehairy_home_monitors?{{ ntfy_query }}'
         send_resolved: true

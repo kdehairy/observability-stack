@@ -1,0 +1,68 @@
+---
+- name: Check the settings from .config
+  ansible.builtin.assert:
+    that:
+      - monitoring_user | length > 0
+      - monitoring_user not in ['root', ansible_user]
+      - data_dir is match('^/')
+      - install_dir is match('^/')
+      - lan_interface | length > 0
+    fail_msg: >-
+      Check .config (make menuconfig): SYSTEM_USER must be set and must not be
+      root or {{ ansible_user }}; DATA_DIR and INSTALL_DIR must be absolute;
+      LAN_INTERFACE must name the wired interface.
+    quiet: true
+
+- name: Check that the LAN interface exists
+  ansible.builtin.assert:
+    that: lan_interface in ansible_facts.interfaces
+    fail_msg: "No interface {{ lan_interface }} on {{ inventory_hostname }}; it has: {{ ansible_facts.interfaces | join(', ') }}"
+    quiet: true
+
+- name: Look up the system user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ monitoring_user }}"
+    fail_key: false
+
+# Only when missing. An existing user (e.g. the one that owns the live data)
+# is used as-is: ansible.builtin.user on it could change its shell or home.
+- name: Create the system user
+  ansible.builtin.user:
+    name: "{{ monitoring_user }}"
+    system: true
+    shell: /usr/bin/nologin
+    create_home: false
+  when: ansible_facts.getent_passwd[monitoring_user] is none
+
+- name: Read the system user's UID/GID
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ monitoring_user }}"
+  # In --check the user isn't really created, so the lookup would fail.
+  when: not ansible_check_mode or ansible_facts.getent_passwd[monitoring_user] is not none
+
+- name: Set the UID/GID the containers run as
+  ansible.builtin.set_fact:
+    puid: "{{ ansible_facts.getent_passwd[monitoring_user][1] | default('UID-of-' ~ monitoring_user, true) }}"
+    pgid: "{{ ansible_facts.getent_passwd[monitoring_user][2] | default('GID-of-' ~ monitoring_user, true) }}"
+
+- name: Create the install directory
+  ansible.builtin.file:
+    path: "{{ install_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Check whether the Docker network exists
+  ansible.builtin.command: docker network inspect {{ docker_network }}
+  register: network_inspect
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Create the Docker network
+  ansible.builtin.command: docker network create {{ docker_network }}
+  when: network_inspect.rc != 0
+  changed_when: true

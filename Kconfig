@@ -9,16 +9,35 @@ config DATA_DIR
 	  Directory where persistent container data (Prometheus TSDB, Grafana
 	  data, Loki chunks, Alertmanager state, Fluent Bit buffers) is stored.
 
+config INSTALL_DIR
+	string "Install directory for configs on the host"
+	default "/opt/observability"
+	help
+	  Ansible copies the service configs (Prometheus, Grafana, Loki,
+	  Alertmanager, Fluent Bit, Blackbox, nginx sites) here, and the
+	  containers mount them from here. Holds no runtime data.
+
 config SYSTEM_USER
 	string "System username for monitoring services"
 	default "monitoring"
 	help
-	  All containers run under this user's UID/GID. If the user does not
-	  already exist, 'make config' will offer to create it.
+	  Unprivileged user the containers run as, so they don't run as root
+	  or as your login user. If it doesn't exist, the playbook creates it
+	  as a nologin system user; an existing user is used as-is (its
+	  UID/GID, shell and home are not changed). Must not be root or the
+	  user Ansible logs in as.
 
 endmenu
 
 menu "Network"
+
+config LAN_INTERFACE
+	string "Wired LAN interface on the host"
+	default ""
+	help
+	  The host's wired LAN interface (e.g. enp1s0), not the wifi one.
+	  nftables forwards container traffic out through it. Required: the
+	  playbook stops if this is empty. List interfaces with `ip -br link`.
 
 config DNS_SERVERS
 	string "DNS servers, comma-separated"
@@ -30,9 +49,9 @@ config GRAFANA_PASSWORD
 	string "Grafana admin password"
 	default "admin"
 	help
-	  Initial Grafana admin password (GF_SECURITY_ADMIN_PASSWORD). Stored
-	  in plaintext in .config and in /etc/monitoring/monitoring.conf,
-	  same as before.
+	  Initial Grafana admin password (GF_SECURITY_ADMIN_PASSWORD). Only
+	  used when Grafana creates its database. Stored in plaintext in
+	  .config (gitignored) and on the host in a root-only 0600 env file.
 
 endmenu
 

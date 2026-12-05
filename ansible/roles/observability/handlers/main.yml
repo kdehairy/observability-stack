@@ -1,0 +1,58 @@
+---
+# Handlers run in the order listed here. Each topic checks the config first:
+# if the check fails the run stops and the service keeps its old config.
+
+- name: Check nginx config
+  ansible.builtin.command: nginx -t
+  changed_when: false
+  listen: Reload nginx
+
+- name: Reload nginx service
+  ansible.builtin.systemd_service:
+    name: nginx.service
+    state: reloaded
+  listen: Reload nginx
+
+- name: Check syslog-ng config
+  ansible.builtin.command: syslog-ng --syntax-only
+  changed_when: false
+  listen: Reload syslog-ng
+
+- name: Reload syslog-ng service
+  ansible.builtin.systemd_service:
+    name: syslog-ng@default.service
+    state: reloaded
+  listen: Reload syslog-ng
+
+- name: Check fail2ban config
+  ansible.builtin.command: fail2ban-client -t
+  changed_when: false
+  listen: Reload fail2ban
+
+- name: Reload fail2ban service
+  ansible.builtin.systemd_service:
+    name: fail2ban.service
+    state: reloaded
+  listen: Reload fail2ban
+
+# nftables.conf starts with `flush ruleset`, which also wipes Docker's NAT
+# rules (published ports stop working) and fail2ban's table. Restarting
+# Docker recreates its rules, and the containers come back through their
+# units (Restart=always); restarting fail2ban restores its bans.
+- name: Restart nftables service
+  ansible.builtin.systemd_service:
+    name: nftables.service
+    state: restarted
+  listen: Restart nftables
+
+- name: Restart docker after firewall
+  ansible.builtin.systemd_service:
+    name: docker.service
+    state: restarted
+  listen: Restart nftables
+
+- name: Restart fail2ban after firewall
+  ansible.builtin.systemd_service:
+    name: fail2ban.service
+    state: restarted
+  listen: Restart nftables

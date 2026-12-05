@@ -12,27 +12,37 @@ Home monitoring stack. Every service runs as a standalone Docker container manag
 
 ## Parameterized Configuration
 
-All critical parameters are chosen via a Kconfig-driven menu (`make menuconfig`) and written to `.config`:
-- **DATA_DIR**: Directory for persistent volumes (default: repo directory)
-- **SYSTEM_USER**: System username all containers run as (default: `monitoring`); PUID/PGID are resolved from this user, not prompted directly
+All parameters are chosen via a Kconfig-driven menu (`make menuconfig`) and written to `.config` (gitignored: it holds the Grafana password). The Ansible playbook reads `.config` on your workstation (`ansible/inventory/group_vars/all.yml`):
+- **INSTALL_DIR**: where configs are installed on the host and mounted from (default: `/opt/observability`). Holds no runtime data
+- **DATA_DIR**: directory for persistent volumes (Prometheus TSDB, Grafana DB, Loki chunks, Alertmanager state). On the NUC: `/home/prometheus/data`
+- **SYSTEM_USER**: unprivileged user all containers run as, so they don't run as root or your login user (default: `monitoring`; on the NUC: `prometheus`). Created as a nologin system user if missing; an existing user is used as-is. PUID/PGID are looked up from it
+- **LAN_INTERFACE**: the host's wired LAN interface (the NUC also has wifi). nftables forwards container traffic out through it. Required
 - **DNS_SERVERS**: DNS server(s), comma-separated (default: `1.1.1.1`)
-- **GRAFANA_PASSWORD**: Grafana admin password (default: `admin`)
+- **GRAFANA_PASSWORD**: Grafana admin password, only used when Grafana creates its database. On the host it's in a root-only 0600 env file (`INSTALL_DIR/grafana/grafana.env`), not in the unit
 - **Service ports**: Prometheus (9090), Grafana (3000), Blackbox Exporter (9115), Alertmanager (9093), Loki (3100), Fluent Bit (514)
-
-`BASE_DIR` is not prompted — it's set automatically from the repo's location.
-
-**Important**: `.config` is then translated by `sudo make config` into `/etc/monitoring/monitoring.conf` with permissions 600 — readable only by the system user to protect sensitive information.
 
 ## Installation
 
-Two steps, run in order:
+Deployed with Ansible from your workstation over SSH, like `homelab/tang/ansible`. The host is `cloud` (the NUC) in `ansible/inventory/`.
 
-1. `make menuconfig` — as your normal user. Opens a curses menu to choose parameters and writes `.config`. Requires `python-kconfiglib` (`sudo pacman -S python-kconfiglib`).
-2. `sudo make install` — as root. Translates `.config` into `/etc/monitoring/monitoring.conf` (permissions 600, owned by the configured system user), creates the external `monitoring_network` Docker network, creates `prometheus.service`, `grafana.service`, `fluent-bit.service`, `loki.service`, `alertmanager.service`, and `blackbox-exporter.service` systemd units, and creates Prometheus rules directory, Grafana configs, Alertmanager configs, and data directories with correct ownership. Does **not** enable or start any service automatically.
+1. `make menuconfig`: choose parameters, writes `.config`. Requires `python-kconfiglib` (`sudo pacman -S python-kconfiglib`)
+2. `make check`: dry run, shows a diff of every file the playbook would change. Asks for the host's sudo password
+3. `make deploy`: applies `ansible/site.yml`
 
-**Next steps after installation:**
-- Start everything: `sudo make start-all` (or `sudo systemctl enable --now <unit>...` per unit for boot-persistent enablement)
+Pass extra `ansible-playbook` arguments with `ARGS`, e.g. `make deploy ARGS="--tags prometheus"`. Tags: `prometheus`, `grafana`, `loki`, `fluent_bit`, `alertmanager`, `blackbox`, `nginx`, `syslog_ng`, `logrotate`, `fail2ban`, `firewall`.
+
+What the playbook does:
+- Checks the settings, creates the system user if missing, creates `monitoring_network`
+- Per container: copies its configs from this repo into `INSTALL_DIR`, creates **missing** data dirs (existing data is never chowned, moved or deleted), installs its systemd unit, enables and starts it. A container restarts only when its unit or one of its configs changed (Grafana dashboard changes don't restart Grafana, it rescans them)
+- `alertmanager.yml` is rendered from `ansible/roles/observability/templates/alertmanager.yml.j2` and `alertmanager/config/ntfy-template.yml`
+- Nginx, syslog-ng, logrotate, fail2ban and the firewall: see below. Each config is checked (`nginx -t`, `syslog-ng --syntax-only`, `fail2ban-client -t`, `logrotate --debug`, `nft -c`) before the service is reloaded
+
+Files are copied, not synced: a file deleted from the repo (e.g. a Prometheus rule file) must also be deleted from `INSTALL_DIR` on the host.
+
+**Migrating from the old Makefile install** (done once, already on the NUC): the old units read `/etc/monitoring/monitoring.conf`. Migrate the containers one tag at a time, then remove that file with `make deploy ARGS="--tags cleanup"`.
+
 - View logs: `sudo journalctl -u <unit>.service -f` per container
+- Uninstall: `make uninstall` stops the containers and removes their units and the network. Configs, data and the system user are kept
 
 ## Configuration Files
 
@@ -77,29 +87,31 @@ Two steps, run in order:
 - Dashboards pick their Prometheus and Loki datasources through the `ds_prometheus`/`ds_loki` variables, so no datasource UIDs are hard-coded
 
 ### Nginx Reverse Proxy (on host, not in Docker)
-All Nginx site configs must be symlinked to `/etc/nginx/sites-enabled/` on the host for nginx to load them
-- Sites with `listen 443 ssl` (`homeassistant.conf`, `openwebui.conf`) share SSL/HTTP2 settings via `nginx/snippets/ssl-params.conf`, which must also be symlinked to `/etc/nginx/snippets/ssl-params.conf` on the host
+The `nginx` tag copies `nginx/nginx.conf` to `/etc/nginx/nginx.conf`, copies `nginx/sites-available/` and `nginx/snippets/` to `INSTALL_DIR/nginx/`, and symlinks every site into `/etc/nginx/sites-enabled/` and every snippet into `/etc/nginx/snippets/`
+- Sites with `listen 443 ssl` (`homeassistant.conf`, `openwebui.conf`) share SSL/HTTP2 settings via `nginx/snippets/ssl-params.conf`
+
+The `syslog_ng` tag installs `syslog-ng/conf.d/*.conf` into `/etc/syslog-ng/conf.d/`, `logrotate` installs `nginx/logrotate.d/monitoring-stack.conf` as `/etc/logrotate.d/monitoring-stack`, and `fail2ban` installs `fail2ban/jail.d/` and `fail2ban/filter.d/` into `/etc/fail2ban/`
 
 ## Volume Mappings
 
-All services bind mount `${BASE_DIR}`/`${DATA_DIR}` directories directly into their `docker run` invocation (no Compose volumes):
-- `prometheus/etc/prometheus/` → container `/etc/prometheus`
-- `prometheus/prometheus/` → container `/prometheus` (TSDB)
-- `grafana/var/lib/grafana/` → container `/var/lib/grafana`
-- `grafana/etc/grafana/` → container `/etc/grafana`
-- `grafana-dashboards/` → container `/var/lib/grafana-dashboards` (read-only)
-- `blackbox-exporter/config/` → container `/config`
-- `alertmanager/config/` → container `/etc/alertmanager`
-- `alertmanager/` (data dir) → container `/alertmanager`
-- `fluent-bit/etc/fluent-bit/` → container `/etc/fluent-bit`
-- `fluent-bit/` (data dir) → container `/var/log/fluent-bit`
-- `loki/etc/loki/` → container `/etc/loki`
-- `loki/chunks` (data dir) → container `/etc/loki/chunks`
-- `loki/rules` (data dir) → container `/etc/loki/rules`
+All services bind mount `INSTALL_DIR` (configs) and `DATA_DIR` (state) directories directly into their `docker run` invocation (no Compose volumes). The units are templates in `ansible/roles/observability/templates/units/`:
+- `INSTALL_DIR/prometheus/etc/prometheus/` → container `/etc/prometheus`
+- `DATA_DIR/prometheus/` → container `/prometheus` (TSDB)
+- `DATA_DIR/grafana/var/lib/grafana/` → container `/var/lib/grafana`
+- `INSTALL_DIR/grafana/etc/grafana/` → container `/etc/grafana`
+- `INSTALL_DIR/grafana-dashboards/` → container `/var/lib/grafana-dashboards` (read-only)
+- `INSTALL_DIR/blackbox-exporter/config/` → container `/config`
+- `INSTALL_DIR/alertmanager/config/` → container `/etc/alertmanager`
+- `DATA_DIR/alertmanager/` → container `/alertmanager`
+- `INSTALL_DIR/fluent-bit/etc/fluent-bit/` → container `/etc/fluent-bit`
+- `DATA_DIR/fluent-bit/` → container `/var/log/fluent-bit`
+- `INSTALL_DIR/loki/etc/loki/` → container `/etc/loki`
+- `DATA_DIR/loki/chunks`, `DATA_DIR/loki/rules`, `DATA_DIR/loki/compactor` → container `/etc/loki/chunks`, `/etc/loki/rules`, `/etc/loki/compactor`
+- `DATA_DIR/loki/prefix` → container `/loki` (Loki's `path_prefix`: WAL, active TSDB index, cache). Before the Ansible move it was `/etc/loki`, inside the config mount. `tasks/loki_migrate.yml` copies that state over once when `loki_legacy_prefix` is set in the host's vars; the NUC is migrated, so it's no longer set
 
 ## Network Configuration
 
-`monitoring_network` is an externally-managed Docker network (created by `sudo make network`/`install`), shared by all six standalone containers so they can resolve each other by container name: Prometheus and Loki reach `alertmanager`; Prometheus reaches `blackbox-exporter`; Grafana and Fluent Bit reach `loki`.
+`monitoring_network` is an externally-managed Docker network (created by the playbook), shared by all six standalone containers so they can resolve each other by container name: Prometheus and Loki reach `alertmanager`; Prometheus reaches `blackbox-exporter`; Grafana and Fluent Bit reach `loki`.
 
 Services also resolve via `.local` and `.cloud.home` FQDNs on the host's DNS:
 - `homeassistant.home:8123` (Prometheus, Home Assistant)
@@ -113,33 +125,23 @@ Services also resolve via `.local` and `.cloud.home` FQDNs on the host's DNS:
 
 ## Firewall
 
-Host firewall managed by `nftables.conf`:
+Host firewall from `ansible/roles/observability/templates/nftables.conf.j2`, installed by the `firewall` tag to `/etc/nftables.conf` (checked with `nft -c` first):
 - Default input policy: **drop**
 - LAN (`192.168.50.0/24`): SSH (22), HTTP (80), internal ports (8181, 9292)
 - HTTPS (443): open to all
-- Docker bridge forwarding explicitly permitted
-- Apply firewall rules: `sudo nft -f nftables.conf`
+- Docker bridge forwarding explicitly permitted, out through `LAN_INTERFACE` only
+- The file starts with `flush ruleset`, which also wipes Docker's NAT rules and fail2ban's table. So after applying it the playbook restarts Docker (the containers come back through their units) and fail2ban (bans are restored)
 
 ## Quick Commands
 
 ```bash
-# Start/stop everything at once
-sudo make start-all
-sudo make stop-all
+# From your workstation
+make check                          # dry run with diff
+make deploy                         # apply everything
+make deploy ARGS="--tags grafana"   # one component
 
-# Per-unit systemd control
-sudo systemctl enable --now prometheus.service
+# On the host, per unit
 sudo systemctl status prometheus.service
+sudo systemctl restart prometheus.service
 sudo journalctl -u prometheus.service -f
 ```
-
-## Service Management
-
-Control via systemd unit files or Makefile:
-- **Config**: `sudo make config` - creates `/etc/monitoring/monitoring.conf` (600 permissions)
-- **Network**: `sudo make network` - creates the external `monitoring_network` Docker network
-- **Service file**: `sudo make service` - renders and installs all six systemd units
-- **Firewall**: `sudo nft -f nftables.conf` - applies firewall rules (requires network interface input)
-- **Start/stop everything**: `sudo make start-all` / `sudo make stop-all`
-- **Per-service install/uninstall**: `make install-<name>` / `make uninstall-<name>` for `prometheus`, `grafana`, `fluent-bit`, `loki`, `alertmanager`, `blackbox-exporter`
-- Operations: use `systemctl`/`journalctl` directly on individual units

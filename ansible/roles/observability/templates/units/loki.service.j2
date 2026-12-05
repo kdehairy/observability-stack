@@ -1,0 +1,32 @@
+# {{ ansible_managed }}
+# Source: observability-stack/ansible/roles/observability/templates/units/loki.service.j2
+[Unit]
+Description=Loki log aggregator (standalone container)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory={{ install_dir }}
+ExecStartPre=-/usr/bin/docker rm -f loki
+ExecStart=/usr/bin/docker run --rm --name loki \
+  --network monitoring_network \
+  --log-opt max-size=10m \
+  --log-opt max-file=3 \
+  -u {{ puid }}:{{ pgid }} \
+  -p {{ ports.loki }}:3100 \
+  -v {{ install_dir }}/loki/etc/loki:/etc/loki \
+  -v {{ data_dir }}/loki/chunks:/etc/loki/chunks \
+  -v {{ data_dir }}/loki/rules:/etc/loki/rules \
+  -v {{ data_dir }}/loki/compactor:/etc/loki/compactor \
+  -v {{ data_dir }}/loki/prefix:/loki \
+  grafana/loki:latest \
+  -config.file=/etc/loki/loki-config.yaml
+ExecStop=/usr/bin/docker stop loki
+Restart=always
+RestartSec=10s
+User={{ puid }}
+Group={{ pgid }}
+
+[Install]
+WantedBy=multi-user.target

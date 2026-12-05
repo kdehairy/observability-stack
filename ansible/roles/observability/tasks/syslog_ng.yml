@@ -1,0 +1,12 @@
+---
+- name: Install syslog-ng drop-ins
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/syslog-ng/conf.d/{{ item | basename }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ query('fileglob', repo_dir ~ '/syslog-ng/conf.d/*.conf') | sort }}"
+  loop_control:
+    label: "{{ item | basename }}"
+  notify: Reload syslog-ng

@@ -1,0 +1,5 @@
+---
+# The NUC (cloud.home). Same host as in homelab/tang/ansible.
+ansible_host: 192.168.50.190
+ansible_user: kdehairy
+

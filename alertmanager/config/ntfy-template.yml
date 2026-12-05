@@ -2,10 +2,10 @@
 # used by every webhook receiver in alertmanager.yml.
 #
 # Uses the same title/message/priority schema as ntfy's own custom template
-# files (https://docs.ntfy.sh/publish/#using-a-custom-template). `make
-# alertmanager-config` (a dependency of `make install-alertmanager`) renders
-# these as ntfy inline-template (template=yes) query parameters and
-# URL-encodes them into alertmanager.yml, generated from alertmanager.yml.tpl.
+# files (https://docs.ntfy.sh/publish/#using-a-custom-template). The Ansible
+# role (`ntfy_query` in ansible/roles/observability/defaults/main.yml) turns
+# these into URL-encoded ntfy inline-template (template=yes) query parameters
+# in alertmanager.yml, rendered from templates/alertmanager.yml.j2.
 #
 # Priority is computed here from the alert's own severity label, so a single
 # receiver per ntfy topic covers every severity (critical -> urgent, warning

@@ -1,0 +1,41 @@
+---
+# One-time move of Loki's state (WAL, active TSDB index, cache) from the old
+# path_prefix inside the config mount (the Makefile-era checkout) into
+# DATA_DIR/loki/prefix. Runs only while the new location has no WAL yet, and
+# copies (cp -a, ownership kept) instead of moving, so the old copy stays as
+# a fallback until the checkout is deleted.
+- name: Loki | Check for state at the old path_prefix
+  ansible.builtin.stat:
+    path: "{{ loki_legacy_prefix }}/wal"
+  register: loki_old_wal
+  when: loki_legacy_prefix | default('') | length > 0
+
+- name: Loki | Check for state at the new path_prefix
+  ansible.builtin.stat:
+    path: "{{ data_dir }}/loki/prefix/wal"
+  register: loki_new_wal
+
+- name: Loki | Move state to DATA_DIR
+  when:
+    - loki_old_wal.stat.exists | default(false)
+    - not loki_new_wal.stat.exists
+  block:
+    # Stopped first, so the WAL isn't written while it's copied.
+    - name: Loki | Stop Loki for the copy
+      ansible.builtin.systemd_service:
+        name: loki.service
+        state: stopped
+
+    - name: Loki | Create the new path_prefix
+      ansible.builtin.file:
+        path: "{{ data_dir }}/loki/prefix"
+        state: directory
+        owner: "{{ monitoring_user }}"
+        group: "{{ monitoring_user }}"
+        mode: "0755"
+
+    - name: Loki | Copy the state
+      ansible.builtin.command:
+        cmd: cp -a {{ loki_legacy_prefix }}/{{ item }} {{ data_dir }}/loki/prefix/
+        removes: "{{ loki_legacy_prefix }}/{{ item }}"
+      loop: [wal, tsdb-shipper-active, tsdb-shipper-cache]

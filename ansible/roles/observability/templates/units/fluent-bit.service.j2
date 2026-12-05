@@ -1,3 +1,5 @@
+# {{ ansible_managed }}
+# Source: observability-stack/ansible/roles/observability/templates/units/fluent-bit.service.j2
 [Unit]
 Description=Fluent Bit log forwarder (standalone container)
 Requires=docker.service
@@ -5,26 +7,25 @@ After=docker.service
 
 [Service]
 Type=simple
-EnvironmentFile=${CONF_DEST}
-WorkingDirectory=${BASE_DIR}
+WorkingDirectory={{ install_dir }}
 ExecStartPre=-/usr/bin/docker rm -f fluent-bit
 ExecStart=/usr/bin/docker run --rm --name fluent-bit \
   --network monitoring_network \
   --log-opt max-size=10m \
   --log-opt max-file=3 \
-  -u ${PUID}:${PGID} \
+  -u {{ puid }}:{{ pgid }} \
   -e TZ=Europe/Amsterdam \
-  -p ${FLUENT_BIT_PORT}:5140 \
-  -p ${FLUENT_BIT_PORT}:5140/udp \
-  -v ${BASE_DIR}/fluent-bit/etc/fluent-bit:/etc/fluent-bit \
-  -v ${DATA_DIR}/fluent-bit:/var/log/fluent-bit \
+  -p {{ ports.fluent_bit }}:5140 \
+  -p {{ ports.fluent_bit }}:5140/udp \
+  -v {{ install_dir }}/fluent-bit/etc/fluent-bit:/etc/fluent-bit \
+  -v {{ data_dir }}/fluent-bit:/var/log/fluent-bit \
   cr.fluentbit.io/fluent/fluent-bit:5.0 \
   -c /etc/fluent-bit/fluent-bit.yaml
 ExecStop=/usr/bin/docker stop fluent-bit
 Restart=always
 RestartSec=10s
-User=${PUID}
-Group=${PGID}
+User={{ puid }}
+Group={{ pgid }}
 
 [Install]
 WantedBy=multi-user.target

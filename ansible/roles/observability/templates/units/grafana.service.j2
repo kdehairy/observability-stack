@@ -1,0 +1,31 @@
+# {{ ansible_managed }}
+# Source: observability-stack/ansible/roles/observability/templates/units/grafana.service.j2
+[Unit]
+Description=Grafana dashboard server (standalone container)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=simple
+EnvironmentFile={{ install_dir }}/grafana/grafana.env
+WorkingDirectory={{ install_dir }}
+ExecStartPre=-/usr/bin/docker rm -f grafana
+ExecStart=/usr/bin/docker run --rm --name grafana \
+  --network monitoring_network \
+  --log-opt max-size=10m \
+  --log-opt max-file=3 \
+  -u {{ puid }}:{{ pgid }} \
+  -p {{ ports.grafana }}:3000 \
+  -e GF_SECURITY_ADMIN_PASSWORD \
+  -v {{ data_dir }}/grafana/var/lib/grafana:/var/lib/grafana \
+  -v {{ install_dir }}/grafana/etc/grafana:/etc/grafana \
+  -v {{ install_dir }}/grafana-dashboards:/var/lib/grafana-dashboards:ro \
+  grafana/grafana
+ExecStop=/usr/bin/docker stop grafana
+Restart=always
+RestartSec=10s
+User={{ puid }}
+Group={{ pgid }}
+
+[Install]
+WantedBy=multi-user.target

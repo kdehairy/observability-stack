@@ -1,0 +1,46 @@
+---
+# The containers. `configs` are repo paths copied to {{ install_dir }}/<src>
+# (mounted into the container); `restart: false` means the service picks the
+# change up by itself. `data` are paths under {{ data_dir }}: created only if
+# missing, never chowned, never deleted.
+observability_services:
+  prometheus:
+    configs:
+      - { src: prometheus/etc/prometheus, restart: true }
+    data: [prometheus]
+  grafana:
+    configs:
+      - { src: grafana/etc/grafana, restart: true }
+      # Provisioned dashboards are rescanned every 60s.
+      - { src: grafana-dashboards, restart: false }
+    data: [grafana/var/lib/grafana]
+  loki:
+    configs:
+      - { src: loki/etc/loki, restart: true }
+    # prefix: Loki's path_prefix (WAL, active index), see loki_migrate.yml.
+    data: [loki/chunks, loki/rules, loki/compactor, loki/prefix]
+  fluent-bit:
+    configs:
+      - { src: fluent-bit/etc/fluent-bit, restart: true }
+    data: [fluent-bit]
+  alertmanager:
+    # alertmanager.yml is rendered from templates/alertmanager.yml.j2.
+    configs: []
+    data: [alertmanager]
+  blackbox-exporter:
+    configs:
+      - { src: blackbox-exporter/config, restart: true }
+    data: []
+
+docker_network: monitoring_network
+
+# ntfy title/message/priority (alertmanager/config/ntfy-template.yml), passed
+# as URL-encoded inline-template query parameters. `urlencode` leaves '/'
+# alone, so encode it too: every reserved character is escaped, like jq's @uri.
+ntfy_template: "{{ lookup('file', repo_dir ~ '/alertmanager/config/ntfy-template.yml') | from_yaml }}"
+ntfy_query: >-
+  {%- set parts = ['template=yes'] -%}
+  {%- for key in ['title', 'message', 'priority'] -%}
+  {%-   set _ = parts.append(key ~ '=' ~ (ntfy_template[key] | regex_replace('\n$', '') | urlencode | replace('/', '%2F'))) -%}
+  {%- endfor -%}
+  {{ parts | join('&') }}

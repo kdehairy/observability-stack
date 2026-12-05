@@ -1,0 +1,32 @@
+---
+# Stops the containers and removes their units and the Docker network.
+# Leaves the configs in INSTALL_DIR, all data in DATA_DIR, the system user,
+# and the nginx/syslog-ng/logrotate/fail2ban/firewall files alone.
+- name: Uninstall the observability containers
+  hosts: observability
+  vars:
+    units: [prometheus, grafana, fluent-bit, loki, alertmanager, blackbox-exporter]
+  tasks:
+    - name: Stop and disable the units
+      ansible.builtin.systemd_service:
+        name: "{{ item }}.service"
+        state: stopped
+        enabled: false
+      loop: "{{ units }}"
+      failed_when: false
+
+    - name: Remove the unit files
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ item }}.service"
+        state: absent
+      loop: "{{ units }}"
+
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Remove the Docker network
+      ansible.builtin.command: docker network rm monitoring_network
+      register: network_rm
+      changed_when: network_rm.rc == 0
+      failed_when: false

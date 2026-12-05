@@ -8,7 +8,9 @@ server:
 
 common:
   instance_addr: 127.0.0.1
-  path_prefix: /etc/loki
+  # Loki's own state (WAL, active TSDB index, caches). Mounted from
+  # DATA_DIR/loki/prefix, so the config mount (/etc/loki) holds only configs.
+  path_prefix: /loki
   storage:
     filesystem:
       chunks_directory: /etc/loki/chunks
