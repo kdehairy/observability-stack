@@ -1,0 +1,31 @@
+# {{ ansible_managed }}
+# Rootful system Quadlet: the only container that isn't rootless. It listens
+# for syslog on privileged port 514, so it runs on the host network as
+# {{ monitoring_user }} with exactly one capability, NET_BIND_SERVICE.
+# No port forwarding, so no firewall rules from Podman: nftables' input
+# chain applies directly. Reaches Loki through its published port.
+[Unit]
+Description=Fluent Bit log forwarder
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+ContainerName=fluent-bit
+Image={{ observability_services['fluent-bit'].image }}
+Network=host
+User={{ puid }}
+Group={{ pgid }}
+DropCapability=ALL
+AddCapability=NET_BIND_SERVICE
+Environment=TZ=Europe/Amsterdam
+Volume={{ install_dir }}/fluent-bit/etc/fluent-bit:/etc/fluent-bit:ro
+Volume={{ data_dir }}/fluent-bit:/var/log/fluent-bit
+LogDriver=journald
+Exec=-c /etc/fluent-bit/fluent-bit.yaml
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

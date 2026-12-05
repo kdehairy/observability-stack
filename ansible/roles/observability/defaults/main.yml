@@ -1,38 +1,68 @@
 ---
-# The containers. `configs` are repo paths copied to {{ install_dir }}/<src>
+# The containers, as Podman Quadlets (templates/quadlets/<name>.container.j2).
+# `scope: user` runs rootless in the system user's systemd user manager;
+# `scope: system` is rootful (Fluent Bit only: it binds port 514, see its
+# Quadlet). `configs` are repo paths copied to {{ install_dir }}/<src>
 # (mounted into the container); `restart: false` means the service picks the
 # change up by itself. `data` are paths under {{ data_dir }}: created only if
 # missing, never chowned, never deleted.
 observability_services:
   prometheus:
+    scope: user
+    image: docker.io/prom/prometheus:latest
     configs:
       - { src: prometheus/etc/prometheus, restart: true }
     data: [prometheus]
   grafana:
+    scope: user
+    image: docker.io/grafana/grafana:latest
     configs:
       - { src: grafana/etc/grafana, restart: true }
       # Provisioned dashboards are rescanned every 60s.
       - { src: grafana-dashboards, restart: false }
     data: [grafana/var/lib/grafana]
   loki:
+    scope: user
+    image: docker.io/grafana/loki:latest
     configs:
       - { src: loki/etc/loki, restart: true }
-    # prefix: Loki's path_prefix (WAL, active index), see loki_migrate.yml.
+    # prefix: Loki's path_prefix (WAL, active index).
     data: [loki/chunks, loki/rules, loki/compactor, loki/prefix]
   fluent-bit:
+    scope: system
+    image: cr.fluentbit.io/fluent/fluent-bit:5.0
     configs:
       - { src: fluent-bit/etc/fluent-bit, restart: true }
     data: [fluent-bit]
   alertmanager:
+    scope: user
+    image: docker.io/prom/alertmanager:latest
     # alertmanager.yml is rendered from templates/alertmanager.yml.j2.
     configs: []
     data: [alertmanager]
   blackbox-exporter:
+    scope: user
+    image: quay.io/prometheus/blackbox-exporter:latest
     configs:
       - { src: blackbox-exporter/config, restart: true }
     data: []
 
-docker_network: monitoring_network
+# Rootless Podman: the system user's Quadlets, its user manager, and the
+# environment `systemctl --user` / `podman` need when run as that user.
+quadlet_user_dir: "/etc/containers/systemd/users/{{ puid }}"
+quadlet_system_dir: /etc/containers/systemd
+podman_user_env:
+  XDG_RUNTIME_DIR: "/run/user/{{ puid }}"
+  DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ puid }}/bus"
+
+# Size of the subordinate uid/gid range given to the system user.
+podman_subid_count: 65536
+
+# pasta copies the host's IP into the rootless network namespace by default,
+# so containers couldn't reach this host's own LAN IP (telegraf.cloud.home
+# resolves to it). A separate address avoids that; outbound traffic still
+# leaves through host sockets with the host's IP.
+podman_pasta_options: ["--address", "10.0.2.100", "--netmask", "24", "--gateway", "10.0.2.2"]
 
 # ntfy title/message/priority (alertmanager/config/ntfy-template.yml), passed
 # as URL-encoded inline-template query parameters. `urlencode` leaves '/'

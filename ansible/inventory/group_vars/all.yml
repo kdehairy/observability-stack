@@ -19,13 +19,11 @@ install_dir: "{{ kconfig.INSTALL_DIR | default('/opt/observability') }}"
 data_dir: "{{ kconfig.DATA_DIR }}"
 dns_servers: "{{ kconfig.DNS_SERVERS }}"
 grafana_admin_password: "{{ kconfig.GRAFANA_PASSWORD }}"
-# The wired LAN interface (the NUC also has wifi). nftables forwards container
-# traffic out through this one only.
-lan_interface: "{{ kconfig.LAN_INTERFACE | default('') }}"
+# Host ports the rootless containers are published on. (Fluent Bit listens on
+# 514 itself, set in fluent-bit/etc/fluent-bit/fluent-bit.yaml.)
 ports:
   prometheus: "{{ kconfig.PROMETHEUS_PORT }}"
   grafana: "{{ kconfig.GRAFANA_PORT }}"
   blackbox_exporter: "{{ kconfig.BLACKBOX_EXPORTER_PORT }}"
   alertmanager: "{{ kconfig.ALERTMANAGER_PORT }}"
   loki: "{{ kconfig.LOKI_PORT }}"
-  fluent_bit: "{{ kconfig.FLUENT_BIT_PORT }}"

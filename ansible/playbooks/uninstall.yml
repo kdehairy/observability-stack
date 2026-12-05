@@ -1,32 +1,74 @@
 ---
-# Stops the containers and removes their units and the Docker network.
-# Leaves the configs in INSTALL_DIR, all data in DATA_DIR, the system user,
-# and the nginx/syslog-ng/logrotate/fail2ban/firewall files alone.
+# Stops the containers and removes their Quadlets and the container network.
+# Leaves the configs in INSTALL_DIR, all data in DATA_DIR, the system user
+# (and its images, linger, subuid range), and the nginx/syslog-ng/logrotate/
+# fail2ban/firewall files alone.
 - name: Uninstall the observability containers
   hosts: observability
-  vars:
-    units: [prometheus, grafana, fluent-bit, loki, alertmanager, blackbox-exporter]
+  vars_files:
+    - ../roles/observability/defaults/main.yml
   tasks:
-    - name: Stop and disable the units
+    - name: Look up the system user
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ monitoring_user }}"
+
+    - name: Set the system user's UID
+      ansible.builtin.set_fact:
+        puid: "{{ ansible_facts.getent_passwd[monitoring_user][1] }}"
+
+    - name: Stop the rootless containers
       ansible.builtin.systemd_service:
-        name: "{{ item }}.service"
+        name: "{{ item.key }}.service"
+        scope: user
         state: stopped
-        enabled: false
-      loop: "{{ units }}"
+      loop: "{{ observability_services | dict2items | selectattr('value.scope', 'eq', 'user') }}"
+      loop_control:
+        label: "{{ item.key }}"
+      become: true
+      become_user: "{{ monitoring_user }}"
+      environment: "{{ podman_user_env }}"
       failed_when: false
 
-    - name: Remove the unit files
+    - name: Stop the rootful containers
+      ansible.builtin.systemd_service:
+        name: "{{ item.key }}.service"
+        state: stopped
+      loop: "{{ observability_services | dict2items | selectattr('value.scope', 'eq', 'system') }}"
+      loop_control:
+        label: "{{ item.key }}"
+      failed_when: false
+
+    - name: Remove the Quadlets
       ansible.builtin.file:
-        path: "/etc/systemd/system/{{ item }}.service"
+        path: "{{ quadlet_user_dir if item.value.scope == 'user' else quadlet_system_dir }}/{{ item.key }}.container"
         state: absent
-      loop: "{{ units }}"
+      loop: "{{ observability_services | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Remove the container network
+      ansible.builtin.file:
+        path: "{{ quadlet_user_dir }}/observability.network"
+        state: absent
+
+    - name: Reload the user manager
+      ansible.builtin.systemd_service:
+        scope: user
+        daemon_reload: true
+      become: true
+      become_user: "{{ monitoring_user }}"
+      environment: "{{ podman_user_env }}"
 
     - name: Reload systemd
       ansible.builtin.systemd_service:
         daemon_reload: true
 
-    - name: Remove the Docker network
-      ansible.builtin.command: docker network rm monitoring_network
+    - name: Remove the Podman network
+      ansible.builtin.command: podman network rm --force monitoring_network
       register: network_rm
       changed_when: network_rm.rc == 0
       failed_when: false
+      become: true
+      become_user: "{{ monitoring_user }}"
+      environment: "{{ podman_user_env }}"

@@ -1,0 +1,28 @@
+# {{ ansible_managed }}
+# Rootless Quadlet, runs in {{ monitoring_user }}'s systemd user manager.
+[Unit]
+Description=Loki log aggregator
+
+[Container]
+ContainerName=loki
+Image={{ observability_services.loki.image }}
+Network=observability.network
+UserNS=keep-id
+User={{ puid }}
+Group={{ pgid }}
+# Also reached by the rootful Fluent Bit (host network) at 127.0.0.1.
+PublishPort={{ ports.loki }}:3100
+Volume={{ install_dir }}/loki/etc/loki:/etc/loki
+Volume={{ data_dir }}/loki/chunks:/etc/loki/chunks
+Volume={{ data_dir }}/loki/rules:/etc/loki/rules
+Volume={{ data_dir }}/loki/compactor:/etc/loki/compactor
+Volume={{ data_dir }}/loki/prefix:/loki
+LogDriver=journald
+Exec=-config.file=/etc/loki/loki-config.yaml
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=default.target

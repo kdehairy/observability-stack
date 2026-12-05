@@ -35,19 +35,12 @@
     state: reloaded
   listen: Reload fail2ban
 
-# nftables.conf starts with `flush ruleset`, which also wipes Docker's NAT
-# rules (published ports stop working) and fail2ban's table. Restarting
-# Docker recreates its rules, and the containers come back through their
-# units (Restart=always); restarting fail2ban restores its bans.
+# nftables.conf starts with `flush ruleset`, which also wipes fail2ban's
+# table; restarting fail2ban restores its bans. (Rootless Podman adds no
+# rules to the host firewall, so nothing else needs restoring.)
 - name: Restart nftables service
   ansible.builtin.systemd_service:
     name: nftables.service
-    state: restarted
-  listen: Restart nftables
-
-- name: Restart docker after firewall
-  ansible.builtin.systemd_service:
-    name: docker.service
     state: restarted
   listen: Restart nftables
 

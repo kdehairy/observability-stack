@@ -31,14 +31,6 @@ endmenu
 
 menu "Network"
 
-config LAN_INTERFACE
-	string "Wired LAN interface on the host"
-	default ""
-	help
-	  The host's wired LAN interface (e.g. enp1s0), not the wifi one.
-	  nftables forwards container traffic out through it. Required: the
-	  playbook stops if this is empty. List interfaces with `ip -br link`.
-
 config DNS_SERVERS
 	string "DNS servers, comma-separated"
 	default "1.1.1.1"
@@ -51,7 +43,8 @@ config GRAFANA_PASSWORD
 	help
 	  Initial Grafana admin password (GF_SECURITY_ADMIN_PASSWORD). Only
 	  used when Grafana creates its database. Stored in plaintext in
-	  .config (gitignored) and on the host in a root-only 0600 env file.
+	  .config (gitignored) and on the host in a 0600 env file readable
+	  only by SYSTEM_USER.
 
 endmenu
 
@@ -81,10 +74,8 @@ config LOKI_PORT
 	int "Loki host port"
 	default 3100
 	range 1 65535
-
-config FLUENT_BIT_PORT
-	int "Fluent Bit host port"
-	default 514
-	range 1 65535
+	help
+	  Fluent Bit (host network) sends to Loki on 127.0.0.1 at port 3100,
+	  set in fluent-bit.yaml; change both together.
 
 endmenu

@@ -1,0 +1,22 @@
+---
+# One of /etc/subuid or /etc/subgid (`subid_file`), as `name:start:count`.
+- name: "Read {{ subid_file }}"
+  ansible.builtin.slurp:
+    src: "{{ subid_file }}"
+  register: subid_content
+
+- name: "Add a range for {{ monitoring_user }} to {{ subid_file }}"
+  vars:
+    subid_lines: "{{ (subid_content.content | b64decode).splitlines() | select('match', '^[^:#]+:\\d+:\\d+$') | list }}"
+    # The first id past every existing range (at least 100000).
+    subid_start: >-
+      {%- set ns = namespace(end=100000) -%}
+      {%- for line in subid_lines -%}
+      {%-   set f = line.split(':') -%}
+      {%-   set ns.end = [ns.end, (f[1] | int) + (f[2] | int)] | max -%}
+      {%- endfor -%}
+      {{ ns.end }}
+  ansible.builtin.lineinfile:
+    path: "{{ subid_file }}"
+    line: "{{ monitoring_user }}:{{ subid_start }}:{{ podman_subid_count }}"
+  when: subid_lines | select('match', '^' ~ monitoring_user ~ ':') | list | length == 0

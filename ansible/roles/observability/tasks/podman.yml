@@ -1,0 +1,78 @@
+---
+# Rootless Podman for the system user: packages, subordinate ids, a systemd
+# user manager that runs at boot (linger), pasta settings, Quadlet dirs and
+# the shared network.
+- name: Install Podman
+  community.general.pacman:
+    name: [podman, netavark, aardvark-dns, passt]
+    state: present
+
+# Rootless containers map image uids into a subordinate range. Only added
+# when the user has none, starting after the highest existing range.
+- name: Give the system user a subordinate uid/gid range
+  ansible.builtin.include_tasks: podman_subid.yml
+  loop: [/etc/subuid, /etc/subgid]
+  loop_control:
+    loop_var: subid_file
+
+- name: Start the system user's systemd user manager at boot (linger)
+  ansible.builtin.command: loginctl enable-linger {{ monitoring_user }}
+  args:
+    creates: "/var/lib/systemd/linger/{{ monitoring_user }}"
+
+- name: Wait for the user manager
+  ansible.builtin.systemd_service:
+    name: "user@{{ puid }}.service"
+    state: started
+  when: not ansible_check_mode
+
+- name: Create the user's containers config directory
+  ansible.builtin.file:
+    path: "{{ monitoring_home }}/.config/containers"
+    state: directory
+    owner: "{{ monitoring_user }}"
+    group: "{{ monitoring_user }}"
+    mode: "0755"
+
+- name: Configure pasta for the user's containers
+  ansible.builtin.copy:
+    dest: "{{ monitoring_home }}/.config/containers/containers.conf"
+    content: |
+      # Managed by Ansible (observability-stack/ansible/roles/observability/tasks/podman.yml)
+      [network]
+      # Not the host's own IP, so containers can reach this host by its LAN IP.
+      pasta_options = {{ podman_pasta_options | to_json }}
+    owner: "{{ monitoring_user }}"
+    group: "{{ monitoring_user }}"
+    mode: "0644"
+
+- name: Create the Quadlet directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: ["{{ quadlet_system_dir }}", "{{ quadlet_user_dir }}"]
+
+- name: Install the container network
+  ansible.builtin.copy:
+    dest: "{{ quadlet_user_dir }}/observability.network"
+    content: |
+      # Managed by Ansible (observability-stack/ansible/roles/observability/tasks/podman.yml)
+      # Shared by the rootless containers; aardvark-dns resolves them by name.
+      [Network]
+      NetworkName=monitoring_network
+    owner: root
+    group: root
+    mode: "0644"
+  register: podman_network
+
+- name: Reload the user manager after a network change
+  ansible.builtin.systemd_service:
+    scope: user
+    daemon_reload: true
+  become: true
+  become_user: "{{ monitoring_user }}"
+  environment: "{{ podman_user_env }}"
+  when: podman_network is changed and not ansible_check_mode

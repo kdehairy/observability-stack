@@ -1,43 +1,45 @@
 ---
-# Each component has its own tag, e.g. `make deploy ARGS="--tags prometheus"`.
-# base.yml always runs (settings check, system user, network).
+# Each component has its own tag, e.g. `make deploy ARGS="--tags prometheus"`;
+# `containers` selects all six. base.yml and podman.yml always run (settings
+# check, system user, rootless Podman setup, container network); `--tags setup`
+# runs only them.
 - name: Base setup
   ansible.builtin.import_tasks: base.yml
-  tags: [always]
+  tags: [always, setup]
+
+- name: Podman setup
+  ansible.builtin.import_tasks: podman.yml
+  tags: [always, setup]
 
 - name: Prometheus
   ansible.builtin.import_tasks: service.yml
   vars: { svc_name: prometheus }
-  tags: [prometheus]
+  tags: [prometheus, containers]
 
 - name: Grafana
   ansible.builtin.import_tasks: service.yml
   vars: { svc_name: grafana }
-  tags: [grafana]
-
-- name: Loki state move
-  ansible.builtin.import_tasks: loki_migrate.yml
-  tags: [loki]
+  tags: [grafana, containers]
 
 - name: Loki
   ansible.builtin.import_tasks: service.yml
   vars: { svc_name: loki }
-  tags: [loki]
+  tags: [loki, containers]
 
 - name: Fluent Bit
   ansible.builtin.import_tasks: service.yml
   vars: { svc_name: fluent-bit }
-  tags: [fluent_bit]
+  tags: [fluent_bit, containers]
 
 - name: Alertmanager
   ansible.builtin.import_tasks: service.yml
   vars: { svc_name: alertmanager }
-  tags: [alertmanager]
+  tags: [alertmanager, containers]
 
 - name: Blackbox Exporter
   ansible.builtin.import_tasks: service.yml
   vars: { svc_name: blackbox-exporter }
-  tags: [blackbox]
+  tags: [blackbox, containers]
 
 - name: Nginx
   ansible.builtin.import_tasks: nginx.yml
@@ -58,11 +60,3 @@
 - name: Firewall
   ansible.builtin.import_tasks: firewall.yml
   tags: [firewall]
-
-# Only on request (`--tags cleanup`), after every unit above has been
-# migrated: units the old Makefile installed still read this file.
-- name: Remove the old Makefile config
-  ansible.builtin.file:
-    path: /etc/monitoring/monitoring.conf
-    state: absent
-  tags: [never, cleanup]

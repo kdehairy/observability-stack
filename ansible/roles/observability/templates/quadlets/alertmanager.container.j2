@@ -1,0 +1,25 @@
+# {{ ansible_managed }}
+# Rootless Quadlet, runs in {{ monitoring_user }}'s systemd user manager.
+[Unit]
+Description=Alertmanager
+
+[Container]
+ContainerName=alertmanager
+Image={{ observability_services.alertmanager.image }}
+Network=observability.network
+UserNS=keep-id
+User={{ puid }}
+Group={{ pgid }}
+PublishPort={{ ports.alertmanager }}:9093
+Volume={{ install_dir }}/alertmanager/config:/etc/alertmanager
+Volume={{ data_dir }}/alertmanager:/alertmanager
+LogDriver=journald
+Exec=--config.file=/etc/alertmanager/alertmanager.yml \
+  --storage.path=/alertmanager
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,29 @@
+# {{ ansible_managed }}
+# Rootless Quadlet, runs in {{ monitoring_user }}'s systemd user manager.
+[Unit]
+Description=Blackbox Exporter
+
+[Container]
+ContainerName=blackbox-exporter
+Image={{ observability_services['blackbox-exporter'].image }}
+Network=observability.network
+UserNS=keep-id
+User={{ puid }}
+Group={{ pgid }}
+# ICMP probes: raw sockets if the capability is usable, otherwise unprivileged
+# ICMP (datagram) sockets, allowed here for the container's own group only.
+# In a user namespace the range may only contain gids mapped into it.
+AddCapability=NET_RAW
+# Quoted: Quadlet splits Sysctl= on spaces.
+Sysctl="net.ipv4.ping_group_range={{ pgid }} {{ pgid }}"
+PublishPort={{ ports.blackbox_exporter }}:9115
+Volume={{ install_dir }}/blackbox-exporter/config:/config
+LogDriver=journald
+Exec=--config.file=/config/blackbox.yml
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=default.target

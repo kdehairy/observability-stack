@@ -1,0 +1,29 @@
+# {{ ansible_managed }}
+# Rootless Quadlet, runs in {{ monitoring_user }}'s systemd user manager.
+[Unit]
+Description=Prometheus metrics server
+
+[Container]
+ContainerName=prometheus
+Image={{ observability_services.prometheus.image }}
+Network=observability.network
+# Same uid/gid inside and out, so the existing data stays readable.
+UserNS=keep-id
+User={{ puid }}
+Group={{ pgid }}
+PublishPort={{ ports.prometheus }}:9090
+Volume={{ install_dir }}/prometheus/etc/prometheus:/etc/prometheus
+Volume={{ data_dir }}/prometheus:/prometheus
+LogDriver=journald
+Exec=--config.file=/etc/prometheus/prometheus.yml \
+  --storage.tsdb.path=/prometheus \
+  --storage.tsdb.retention.size=256GB \
+  --web.enable-admin-api \
+  --web.external-url=http://prometheus.cloud.home
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=default.target

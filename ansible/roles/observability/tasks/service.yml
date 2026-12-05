@@ -34,14 +34,14 @@
   when: svc_name == 'alertmanager'
   register: svc_alertmanager_config
 
-# Kept out of the world-readable unit file. systemd reads it as root, and the
-# unit passes it to the container with `-e VAR` (no value on the command line).
+# Kept out of the world-readable Quadlet. Rootless Podman reads it (as the
+# system user) via EnvironmentFile= and passes it into the container.
 - name: "{{ svc_name }} | Write the Grafana admin password env file"
   ansible.builtin.copy:
     content: "GF_SECURITY_ADMIN_PASSWORD={{ grafana_admin_password }}\n"
     dest: "{{ install_dir }}/grafana/grafana.env"
-    owner: root
-    group: root
+    owner: "{{ monitoring_user }}"
+    group: "{{ monitoring_user }}"
     mode: "0600"
   when: svc_name == 'grafana'
   no_log: true
@@ -68,22 +68,55 @@
     label: "{{ data_dir }}/{{ item.item }}"
   when: not item.stat.exists
 
-- name: "{{ svc_name }} | Install the systemd unit"
+# Rootless (scope: user) runs as the system user in its user manager; rootful
+# (scope: system) runs as root. These vars pick the right one per task.
+- name: "{{ svc_name }} | Select rootless or rootful"
+  ansible.builtin.set_fact:
+    svc_user_scope: "{{ observability_services[svc_name].scope == 'user' }}"
+    svc_quadlet_dir: "{{ quadlet_user_dir if observability_services[svc_name].scope == 'user' else quadlet_system_dir }}"
+
+# Pulled before the Quadlet changes, so an image update is only a restart.
+- name: "{{ svc_name }} | Check for the image"
+  ansible.builtin.command: podman image exists {{ observability_services[svc_name].image }}
+  register: svc_image
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+  become_user: "{{ monitoring_user if svc_user_scope else 'root' }}"
+  environment: "{{ podman_user_env if svc_user_scope else {} }}"
+
+- name: "{{ svc_name }} | Pull the image"
+  ansible.builtin.command: podman pull --quiet {{ observability_services[svc_name].image }}
+  when: svc_image.rc != 0
+  changed_when: true
+  become: true
+  become_user: "{{ monitoring_user if svc_user_scope else 'root' }}"
+  environment: "{{ podman_user_env if svc_user_scope else {} }}"
+
+- name: "{{ svc_name }} | Install the Quadlet"
   ansible.builtin.template:
-    src: "units/{{ svc_name }}.service.j2"
-    dest: "/etc/systemd/system/{{ svc_name }}.service"
+    src: "quadlets/{{ svc_name }}.container.j2"
+    dest: "{{ svc_quadlet_dir }}/{{ svc_name }}.container"
     owner: root
     group: root
     mode: "0644"
   register: svc_unit
 
-# Restart only when something this service reads changed.
-- name: "{{ svc_name }} | Enable and (re)start"
+# Quadlet units are generated, so they can't be enabled: [Install] in the
+# Quadlet starts them at boot. Restart only when something this service
+# reads changed.
+- name: "{{ svc_name }} | Start or restart"
   ansible.builtin.systemd_service:
     name: "{{ svc_name }}.service"
-    enabled: true
+    scope: "{{ 'user' if svc_user_scope else 'system' }}"
     daemon_reload: "{{ svc_unit is changed }}"
     state: "{{ 'restarted' if svc_needs_restart else 'started' }}"
+  become: true
+  become_user: "{{ monitoring_user if svc_user_scope else 'root' }}"
+  environment: "{{ podman_user_env if svc_user_scope else {} }}"
+  # In --check a new Quadlet isn't written, so there's no unit to start yet.
+  when: not (ansible_check_mode and svc_unit is changed)
   vars:
     svc_needs_restart: >-
       {{ svc_unit is changed

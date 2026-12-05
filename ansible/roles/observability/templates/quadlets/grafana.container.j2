@@ -1,0 +1,26 @@
+# {{ ansible_managed }}
+# Rootless Quadlet, runs in {{ monitoring_user }}'s systemd user manager.
+[Unit]
+Description=Grafana dashboard server
+
+[Container]
+ContainerName=grafana
+Image={{ observability_services.grafana.image }}
+Network=observability.network
+UserNS=keep-id
+User={{ puid }}
+Group={{ pgid }}
+PublishPort={{ ports.grafana }}:3000
+# GF_SECURITY_ADMIN_PASSWORD, in a 0600 file owned by {{ monitoring_user }}.
+EnvironmentFile={{ install_dir }}/grafana/grafana.env
+Volume={{ data_dir }}/grafana/var/lib/grafana:/var/lib/grafana
+Volume={{ install_dir }}/grafana/etc/grafana:/etc/grafana
+Volume={{ install_dir }}/grafana-dashboards:/var/lib/grafana-dashboards:ro
+LogDriver=journald
+
+[Service]
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=default.target

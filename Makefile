@@ -17,7 +17,7 @@ help:
 	@echo ""
 	@echo "Examples:"
 	@echo "  make check ARGS='--tags prometheus'"
-	@echo "  make deploy ARGS='--tags cleanup'   # remove the old /etc/monitoring/monitoring.conf"
+	@echo "  make deploy ARGS='--tags containers'"
 
 menuconfig:
 	@command -v menuconfig >/dev/null || { echo "Error: menuconfig not found. Install with: sudo pacman -S python-kconfiglib"; exit 1; }
