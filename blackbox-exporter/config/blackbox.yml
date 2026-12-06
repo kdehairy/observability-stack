@@ -13,6 +13,19 @@ modules:
       valid_status_codes: [200]
       fail_if_body_not_matches_regexp:
         - '"payload"'
+  # OpenBao (tango, 192.168.50.82:8200): healthy only when it answers 200 and
+  # is unsealed. Sealed (503) and not initialized (501) count as down. The
+  # certificate is OpenBao's own self-signed one (copied by Ansible).
+  http_openbao_health:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: "ip4"
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp:
+        - '"sealed":\s*false'
+      tls_config:
+        ca_file: /config/openbao-ca.crt
   http_post_2xx:
     prober: http
     http:

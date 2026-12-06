@@ -37,15 +37,6 @@ config DNS_SERVERS
 	help
 	  DNS server(s) used by all containers.
 
-config GRAFANA_PASSWORD
-	string "Grafana admin password"
-	default "admin"
-	help
-	  Initial Grafana admin password (GF_SECURITY_ADMIN_PASSWORD). Only
-	  used when Grafana creates its database. Stored in plaintext in
-	  .config (gitignored) and on the host in a 0600 env file readable
-	  only by SYSTEM_USER.
-
 endmenu
 
 menu "Service Ports"

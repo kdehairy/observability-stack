@@ -1,7 +1,7 @@
 {
   "uid": "tang",
   "title": "Tang server",
-  "description": "Tang on the Pi (tango, 192.168.50.82), probed from the NUC, plus the Pi's host metrics. The NUC unlocks its disk through Tang at boot.",
+  "description": "Tang on the Pi (tango, 192.168.50.82), probed from the NUC, plus the Pi's host metrics. The NUC unlocks its disk through Tang at boot. Also OpenBao on the same Pi: unsealed or not, and its certificate.",
   "tags": [
     "tang",
     "pi",
@@ -12,7 +12,7 @@
   "graphTooltip": 1,
   "refresh": "30s",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "time": {
     "from": "now-24h",
     "to": "now"
@@ -840,6 +840,216 @@
           "expr": "node_filesystem_avail_bytes{job=\"tango-node\", mountpoint=\"/\"} / node_filesystem_size_bytes{job=\"tango-node\", mountpoint=\"/\"}",
           "refId": "A",
           "legendFormat": "/"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "row",
+      "title": "OpenBao",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "OpenBao",
+      "description": "Is OpenBao (https://192.168.50.82:8200) up and unsealed, as seen from the NUC? SEALED/DOWN after a Pi reboot means: unseal it (bao operator unseal or the web UI).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 4,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "SEALED/DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UNSEALED",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds_prometheus}"
+          },
+          "expr": "probe_success{job=\"openbao\"}",
+          "refId": "A",
+          "legendFormat": "",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Certificate expires in",
+      "description": "Days until OpenBao's self-signed certificate expires. OpenBaoCertExpiringSoon fires below 30 days.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prometheus}"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 29,
+        "w": 4,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "unit": "d",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 30
+              },
+              {
+                "color": "green",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds_prometheus}"
+          },
+          "expr": "(probe_ssl_earliest_cert_expiry{job=\"openbao\"} - time()) / 86400",
+          "refId": "A",
+          "legendFormat": "",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "OpenBao availability",
+      "description": "1 = up and unsealed, 0 = sealed, uninitialized or unreachable.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prometheus}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 29,
+        "w": 16,
+        "h": 4
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 20
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${ds_prometheus}"
+          },
+          "expr": "probe_success{job=\"openbao\"}",
+          "refId": "A",
+          "legendFormat": "openbao"
         }
       ]
     }

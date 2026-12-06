@@ -22,6 +22,7 @@ help:
 menuconfig:
 	@command -v menuconfig >/dev/null || { echo "Error: menuconfig not found. Install with: sudo pacman -S python-kconfiglib"; exit 1; }
 	BASE_DIR="$(BASE_DIR)" KCONFIG_CONFIG="$(DOTCONFIG)" menuconfig "$(KCONFIG)"
+	@[ ! -f "$(DOTCONFIG)" ] || chmod 600 "$(DOTCONFIG)"
 
 check:
 	cd ansible && ansible-playbook site.yml --check --diff $(ARGS)

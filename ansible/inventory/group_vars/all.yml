@@ -1,7 +1,7 @@
 ---
 # Parameters come from Kconfig: `make menuconfig` writes ../../.config
-# (gitignored, it holds the Grafana password) and this file reads it on the
-# controller. Strings are unquoted and Kconfig's \" and \\ escapes undone.
+# (gitignored) and this file reads it on the controller. Secrets don't go
+# there: Grafana's come from OpenBao (homelab/tang, kv/application/grafana). Strings are unquoted and Kconfig's \" and \\ escapes undone.
 repo_dir: "{{ inventory_dir }}/../.."
 
 kconfig: >-
@@ -18,7 +18,6 @@ monitoring_user: "{{ kconfig.SYSTEM_USER }}"
 install_dir: "{{ kconfig.INSTALL_DIR | default('/opt/observability') }}"
 data_dir: "{{ kconfig.DATA_DIR }}"
 dns_servers: "{{ kconfig.DNS_SERVERS }}"
-grafana_admin_password: "{{ kconfig.GRAFANA_PASSWORD }}"
 # Host ports the rootless containers are published on. (Fluent Bit listens on
 # 514 itself, set in fluent-bit/etc/fluent-bit/fluent-bit.yaml.)
 ports:

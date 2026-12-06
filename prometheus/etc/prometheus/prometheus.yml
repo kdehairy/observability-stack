@@ -91,6 +91,23 @@ scrape_configs:
       - target_label: __address__
         replacement: blackbox-exporter:9115
 
+  # OpenBao on the same Pi (homelab/tang, openbao role): up and unsealed. Also
+  # gives probe_ssl_earliest_cert_expiry for its self-signed certificate.
+  - job_name: openbao
+    scrape_interval: 30s
+    metrics_path: /probe
+    params:
+      module: [http_openbao_health]
+    static_configs:
+      - targets: ['https://192.168.50.82:8200/v1/sys/health']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: instance
+        replacement: tango
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
   # Host metrics of the Tang Pi (prometheus-node-exporter, installed by
   # homelab/tang/ansible; its firewall opens 9100 to this host only).
   - job_name: tango-node

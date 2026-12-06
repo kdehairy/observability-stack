@@ -11,7 +11,8 @@ UserNS=keep-id
 User={{ puid }}
 Group={{ pgid }}
 PublishPort={{ ports.grafana }}:3000
-# GF_SECURITY_ADMIN_PASSWORD, in a 0600 file owned by {{ monitoring_user }}.
+# GF_SECURITY_ADMIN_PASSWORD and GF_SECURITY_SECRET_KEY, in a 0600 file owned by
+# {{ monitoring_user }}, written by the OpenBao Agent (homelab/tang).
 EnvironmentFile={{ install_dir }}/grafana/grafana.env
 Volume={{ data_dir }}/grafana/var/lib/grafana:/var/lib/grafana
 Volume={{ install_dir }}/grafana/etc/grafana:/etc/grafana

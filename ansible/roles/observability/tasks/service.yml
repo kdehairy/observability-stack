@@ -34,19 +34,39 @@
   when: svc_name == 'alertmanager'
   register: svc_alertmanager_config
 
-# Kept out of the world-readable Quadlet. Rootless Podman reads it (as the
-# system user) via EnvironmentFile= and passes it into the container.
-- name: "{{ svc_name }} | Write the Grafana admin password env file"
+# grafana.env (GF_SECURITY_ADMIN_PASSWORD, GF_SECURITY_SECRET_KEY) is written
+# by the OpenBao Agent on this host (homelab/tang, openbao-clients.yml), which
+# also restarts Grafana when it changes. Grafana must not start without it.
+- name: "{{ svc_name }} | Check for the Grafana env file from OpenBao"
+  ansible.builtin.stat:
+    path: "{{ install_dir }}/grafana/grafana.env"
+  register: svc_grafana_env
+  when: svc_name == 'grafana'
+
+- name: "{{ svc_name }} | Fail without the Grafana env file"
+  ansible.builtin.assert:
+    that: svc_grafana_env.stat.exists
+    fail_msg: >-
+      {{ install_dir }}/grafana/grafana.env doesn't exist. It comes from the
+      OpenBao Agent: store kv/application/grafana and run
+      `ansible-playbook openbao-clients.yml -l cloud` in homelab/tang/ansible
+      first (docs/Homelab secrets in OpenBao.md).
+    quiet: true
+  when: svc_name == 'grafana'
+
+# OpenBao's self-signed certificate, so the blackbox probe of OpenBao's health
+# endpoint can verify it. Public; copied from the workstation, where the
+# homelab/tang openbao role put it.
+- name: "{{ svc_name }} | Copy OpenBao's certificate"
   ansible.builtin.copy:
-    content: "GF_SECURITY_ADMIN_PASSWORD={{ grafana_admin_password }}\n"
-    dest: "{{ install_dir }}/grafana/grafana.env"
+    src: "{{ openbao_ca_local }}"
+    dest: "{{ install_dir }}/blackbox-exporter/config/openbao-ca.crt"
     owner: "{{ monitoring_user }}"
     group: "{{ monitoring_user }}"
-    mode: "0600"
-  when: svc_name == 'grafana'
-  no_log: true
-  diff: false
-  register: svc_env
+    mode: "0644"
+  # Skipped until OpenBao exists; the probe then fails its TLS check.
+  when: svc_name == 'blackbox-exporter' and openbao_ca_local is file
+  register: svc_openbao_ca
 
 # Data dirs are only created when missing: no chown, no mode change, no
 # recurse over existing data.
@@ -121,5 +141,5 @@
     svc_needs_restart: >-
       {{ svc_unit is changed
          or svc_alertmanager_config is changed
-         or svc_env is changed
+         or svc_openbao_ca is changed
          or (svc_config.results | selectattr('changed') | selectattr('item.restart') | list | length > 0) }}

@@ -2,8 +2,9 @@ groups:
   - name: blackbox
     rules:
       - alert: ProbeDown
-        # Tang has its own, faster TangDown alert (tang_alerts.yml).
-        expr: probe_success{job!="tang"} == 0
+        # Tang and OpenBao have their own alerts (tang_alerts.yml,
+        # openbao_alerts.yml).
+        expr: probe_success{job!~"tang|openbao"} == 0
         for: 5m
         labels:
           severity: critical
