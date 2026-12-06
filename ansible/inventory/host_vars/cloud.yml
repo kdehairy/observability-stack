@@ -3,3 +3,25 @@
 ansible_host: 192.168.50.190
 ansible_user: kdehairy
 
+# Unprivileged user all containers run as (rootless Podman, linger). Created
+# as a nologin system user if missing; an existing user is used as-is. Must
+# not be root or ansible_user.
+monitoring_user: prometheus
+
+# Where configs are installed and mounted from (no runtime data), and where
+# persistent state lives (Prometheus TSDB, Grafana DB, Loki, Alertmanager).
+install_dir: /opt/observability
+data_dir: /home/prometheus/data
+
+# DNS server(s) for all containers, comma-separated.
+dns_servers: 192.168.50.1
+
+# Host ports the rootless containers are published on. (Fluent Bit listens on
+# 514 itself, set in fluent-bit/etc/fluent-bit/fluent-bit.yaml.)
+ports:
+  prometheus: 9090
+  grafana: 3000
+  blackbox_exporter: 9115
+  alertmanager: 9093
+  loki: 3100
+

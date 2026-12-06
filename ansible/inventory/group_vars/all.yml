@@ -1,28 +1,7 @@
 ---
-# Parameters come from Kconfig: `make menuconfig` writes ../../.config
-# (gitignored) and this file reads it on the controller. Secrets don't go
-# there: Grafana's come from OpenBao (homelab/tang, kv/application/grafana). Strings are unquoted and Kconfig's \" and \\ escapes undone.
+# Host settings (user, paths, DNS, ports) are in host_vars/<host>.yml.
+# Secrets aren't in this repo: Grafana's and Alertmanager's come from OpenBao
+# (homelab/tang, kv/application/*), written onto the host by the OpenBao Agent.
+
+# The repo root on the controller, where the role copies configs from.
 repo_dir: "{{ inventory_dir }}/../.."
-
-kconfig: >-
-  {%- set d = {} -%}
-  {%- for line in lookup('file', repo_dir ~ '/.config').splitlines() if line is match('^CONFIG_\w+=') -%}
-  {%-   set kv = line[7:].split('=', 1) -%}
-  {%-   set v = kv[1] -%}
-  {%-   if v is match('^".*"$') -%}{%- set v = v[1:-1] | regex_replace('\\\\(.)', '\\1') -%}{%- endif -%}
-  {%-   set _ = d.update({kv[0]: v}) -%}
-  {%- endfor -%}
-  {{ d }}
-
-monitoring_user: "{{ kconfig.SYSTEM_USER }}"
-install_dir: "{{ kconfig.INSTALL_DIR | default('/opt/observability') }}"
-data_dir: "{{ kconfig.DATA_DIR }}"
-dns_servers: "{{ kconfig.DNS_SERVERS }}"
-# Host ports the rootless containers are published on. (Fluent Bit listens on
-# 514 itself, set in fluent-bit/etc/fluent-bit/fluent-bit.yaml.)
-ports:
-  prometheus: "{{ kconfig.PROMETHEUS_PORT }}"
-  grafana: "{{ kconfig.GRAFANA_PORT }}"
-  blackbox_exporter: "{{ kconfig.BLACKBOX_EXPORTER_PORT }}"
-  alertmanager: "{{ kconfig.ALERTMANAGER_PORT }}"
-  loki: "{{ kconfig.LOKI_PORT }}"

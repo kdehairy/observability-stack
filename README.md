@@ -12,14 +12,14 @@ Home monitoring stack. Every service is a Podman container defined as a Quadlet 
 - **Rootful**, a system unit with its Quadlet in `/etc/containers/systemd/`:
   - **Fluent Bit** (port 514 tcp+udp): receives syslog and forwards to Loki. `fluent-bit.service`. It's the one exception because it binds privileged port 514: it runs on the host network, still as `SYSTEM_USER`, with only the `NET_BIND_SERVICE` capability. So only this process may bind a low port, with no system-wide setting and no NAT. It sends to Loki at `127.0.0.1:3100`
 
-## Parameterized Configuration
+## Host settings
 
-All parameters are chosen via a Kconfig-driven menu (`make menuconfig`) and written to `.config` (gitignored, mode 0600; `make menuconfig` sets the mode). It holds no secrets. The Ansible playbook reads `.config` on your workstation (`ansible/inventory/group_vars/all.yml`):
-- **INSTALL_DIR**: where configs are installed on the host and mounted from (default: `/opt/observability`). Holds no runtime data
-- **DATA_DIR**: directory for persistent volumes (Prometheus TSDB, Grafana DB, Loki chunks, Alertmanager state). On the NUC: `/home/prometheus/data`
-- **SYSTEM_USER**: unprivileged user all containers run as, so they don't run as root or your login user (default: `monitoring`; on the NUC: `prometheus`). Created as a nologin system user if missing; an existing user is used as-is. PUID/PGID are looked up from it
-- **DNS_SERVERS**: DNS server(s), comma-separated (default: `1.1.1.1`)
-- **Service ports**: Prometheus (9090), Grafana (3000), Blackbox Exporter (9115), Alertmanager (9093), Loki (3100). Fluent Bit's 514 and its Loki address (`127.0.0.1:3100`) are set in `fluent-bit/etc/fluent-bit/fluent-bit.yaml`
+The host's settings are Ansible variables in `ansible/inventory/host_vars/cloud.yml`, committed with the repo. None of them is secret. The rest of this README calls them by the names in brackets:
+- **`install_dir`** (INSTALL_DIR): where configs are installed on the host and mounted from. On the NUC: `/opt/observability`. Holds no runtime data
+- **`data_dir`** (DATA_DIR): directory for persistent volumes (Prometheus TSDB, Grafana DB, Loki chunks, Alertmanager state). On the NUC: `/home/prometheus/data`
+- **`monitoring_user`** (SYSTEM_USER): unprivileged user all containers run as, so they don't run as root or your login user. On the NUC: `prometheus`. Created as a nologin system user if missing; an existing user is used as-is. PUID/PGID are looked up from it
+- **`dns_servers`**: DNS server(s) for the containers, comma-separated. On the NUC: `192.168.50.1`
+- **`ports`**: Prometheus (9090), Grafana (3000), Blackbox Exporter (9115), Alertmanager (9093), Loki (3100). Fluent Bit's 514 and its Loki address (`127.0.0.1:3100`) are set in `fluent-bit/etc/fluent-bit/fluent-bit.yaml`
 
 ## Secrets (OpenBao)
 
@@ -34,7 +34,7 @@ Grafana's secrets live in OpenBao on the Tang Pi, at `kv/application/grafana`: `
 
 Deployed with Ansible from your workstation over SSH, like `homelab/tang/ansible`. The host is `cloud` (the NUC) in `ansible/inventory/`.
 
-1. `make menuconfig`: choose parameters, writes `.config`. Requires `python-kconfiglib` (`sudo pacman -S python-kconfiglib`)
+1. Check the settings in `ansible/inventory/host_vars/cloud.yml`
 2. `make check`: dry run, shows a diff of every file the playbook would change. Asks for the host's sudo password
 3. `make deploy`: applies `ansible/site.yml`
 

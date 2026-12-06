@@ -1,15 +1,9 @@
 ---
 # The observability stack on the NUC: containers, nginx, syslog-ng,
-# logrotate, fail2ban and the firewall. Parameters come from ../.config
-# (`make menuconfig`). Run from the repo root with `make check` / `make deploy`.
+# logrotate, fail2ban and the firewall. Settings are in
+# inventory/host_vars/<host>.yml. Run from the repo root with `make check` /
+# `make deploy`.
 - name: Observability stack
   hosts: observability
-  pre_tasks:
-    - name: Check that .config exists
-      ansible.builtin.assert:
-        that: (repo_dir ~ '/.config') is file
-        fail_msg: "{{ repo_dir }}/.config not found: run `make menuconfig` first"
-        quiet: true
-      tags: [always]
   roles:
     - observability

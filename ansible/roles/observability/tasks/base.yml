@@ -1,5 +1,5 @@
 ---
-- name: Check the settings from .config
+- name: Check the host settings
   ansible.builtin.assert:
     that:
       - monitoring_user | length > 0
@@ -7,8 +7,9 @@
       - data_dir is match('^/')
       - install_dir is match('^/')
     fail_msg: >-
-      Check .config (make menuconfig): SYSTEM_USER must be set and must not be
-      root or {{ ansible_user }}; DATA_DIR and INSTALL_DIR must be absolute.
+      Check inventory/host_vars/{{ inventory_hostname }}.yml: monitoring_user
+      must be set and must not be root or {{ ansible_user }}; data_dir and
+      install_dir must be absolute.
     quiet: true
 
 - name: Look up the system user
