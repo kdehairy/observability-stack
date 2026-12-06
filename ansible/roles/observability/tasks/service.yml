@@ -34,6 +34,27 @@
   when: svc_name == 'alertmanager'
   register: svc_alertmanager_config
 
+# ntfy-token (Bearer token for the reserved ntfy.sh topics) is written into
+# the config folder by the OpenBao Agent on this host (homelab/tang,
+# kv/application/alertmanager), which also restarts Alertmanager when it
+# changes. Without it every notification fails with 403.
+- name: "{{ svc_name }} | Check for the ntfy token from OpenBao"
+  ansible.builtin.stat:
+    path: "{{ install_dir }}/alertmanager/config/ntfy-token"
+  register: svc_ntfy_token
+  when: svc_name == 'alertmanager'
+
+- name: "{{ svc_name }} | Fail without the ntfy token"
+  ansible.builtin.assert:
+    that: svc_ntfy_token.stat.exists
+    fail_msg: >-
+      {{ install_dir }}/alertmanager/config/ntfy-token doesn't exist. It comes
+      from the OpenBao Agent: store kv/application/alertmanager (ntfy_token)
+      and run `ansible-playbook openbao-clients.yml -l cloud` in
+      homelab/tang/ansible first (docs/Homelab secrets in OpenBao.md).
+    quiet: true
+  when: svc_name == 'alertmanager'
+
 # grafana.env (GF_SECURITY_ADMIN_PASSWORD, GF_SECURITY_SECRET_KEY) is written
 # by the OpenBao Agent on this host (homelab/tang, openbao-clients.yml), which
 # also restarts Grafana when it changes. Grafana must not start without it.

@@ -25,6 +25,7 @@ All parameters are chosen via a Kconfig-driven menu (`make menuconfig`) and writ
 
 Grafana's secrets live in OpenBao on the Tang Pi, at `kv/application/grafana`: `admin_password` and `secret_key`. The OpenBao Agent on this host (installed from `homelab/tang/ansible`, `openbao-clients.yml -l cloud`) writes them to `INSTALL_DIR/grafana/grafana.env` (0600, owned by `SYSTEM_USER`). It restarts Grafana when they change. The Quadlet reads that file through `EnvironmentFile=`.
 - This playbook never writes `grafana.env`. It stops if the file is missing, so install the agent before the first deploy.
+- The same agent writes Alertmanager's ntfy.sh access token (`kv/application/alertmanager`, key `ntfy_token`) to `INSTALL_DIR/alertmanager/config/ntfy-token`, and restarts Alertmanager when it changes. The playbook stops if that file is missing too.
 - `GF_SECURITY_ADMIN_PASSWORD` only applies when Grafana creates its database. To change the password later, run `grafana cli admin reset-admin-password` in the container.
 - `GF_SECURITY_SECRET_KEY` encrypts what Grafana stores (data source passwords and the like). Never change it casually.
 - Layout, access and recipes: `homelab/tang/docs/Homelab secrets in OpenBao.md`.
@@ -89,6 +90,7 @@ Files are copied, not synced: a file deleted from the repo (e.g. a Prometheus ru
 - Routes alerts via `ntfy.sh` webhooks:
   - `kdehairy_uptime_alert` for general alerts
   - `kdehairy_home_monitors` for Grafana-originated alerts
+- Both topics are reserved on ntfy.sh. Each webhook sends the account's access token as a Bearer token (`credentials_file: /etc/alertmanager/ntfy-token`, from OpenBao). Without it ntfy.sh answers 403 and nothing is delivered
 - Within each topic, the `severity` label picks the ntfy priority: `critical` → urgent, `warning` → high, `info` → low, anything else → ntfy's default
 - Alert grouping: 30s wait, 5m interval, 4h repeat
 - Sends resolved alerts

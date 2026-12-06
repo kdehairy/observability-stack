@@ -22,12 +22,23 @@ route:
 receivers:
   # title/message/priority come from ntfy-template.yml, rendered via ntfy's
   # inline templating mode. See ntfy-template.yml for details.
+  # Both topics are reserved on ntfy.sh: publishing needs the account's access
+  # token, written next to this file by the OpenBao Agent
+  # (kv/application/alertmanager, homelab/tang).
   - name: ntfy
     webhook_configs:
       - url: 'https://ntfy.sh/kdehairy_uptime_alert?{{ ntfy_query }}'
         send_resolved: true
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /etc/alertmanager/ntfy-token
 
   - name: ntfy-grafana
     webhook_configs:
       - url: 'https://ntfy.sh/kdehairy_home_monitors?{{ ntfy_query }}'
         send_resolved: true
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /etc/alertmanager/ntfy-token
