@@ -91,7 +91,7 @@ scrape_configs:
       - target_label: __address__
         replacement: blackbox-exporter:9115
 
-  # OpenBao on the same Pi (homelab/tang, openbao role): up and unsealed. Also
+  # OpenBao on the same Pi (homelab/tango, openbao role): up and unsealed. Also
   # gives probe_ssl_earliest_cert_expiry for its self-signed certificate.
   - job_name: openbao
     scrape_interval: 30s
@@ -109,7 +109,7 @@ scrape_configs:
         replacement: blackbox-exporter:9115
 
   # Host metrics of the Tang Pi (prometheus-node-exporter, installed by
-  # homelab/tang/ansible; its firewall opens 9100 to this host only).
+  # homelab/tango/ansible; its firewall opens 9100 to this host only).
   - job_name: tango-node
     scrape_interval: 60s
     static_configs:

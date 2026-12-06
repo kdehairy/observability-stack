@@ -1,5 +1,5 @@
 # Alerts for OpenBao on the Tang Pi (tango, 192.168.50.82:8200), the homelab's
-# secrets vault (homelab/tang, docs/Homelab secrets in OpenBao.md).
+# secrets vault (homelab/tango, docs/Homelab secrets in OpenBao.md).
 #
 # OpenBao is sealed after every Pi reboot or restart until it's unsealed by
 # hand. Client hosts keep running on the secret files their OpenBao Agent
@@ -24,4 +24,4 @@ groups:
           severity: warning
         annotations:
           summary: "OpenBao's certificate expires in {{ $value | humanizeDuration }}"
-          description: "Renew it: delete /etc/openbao/tls/tls.crt on the Pi, run site.yml --tags openbao, then openbao-clients.yml for every client and `make deploy` here (homelab/tang, docs/OpenBao on the Pi (Podman).md)."
+          description: "Renew it: delete /etc/openbao/tls/tls.crt on the Pi, run site.yml --tags openbao, then openbao-clients.yml for every client and `make deploy` here (homelab/tango, docs/OpenBao on the Pi (Podman).md)."

@@ -1,7 +1,7 @@
 ---
 # Host settings (user, paths, DNS, ports) are in host_vars/<host>.yml.
 # Secrets aren't in this repo: Grafana's and Alertmanager's come from OpenBao
-# (homelab/tang, kv/application/*), written onto the host by the OpenBao Agent.
+# (homelab/tango, kv/application/*), written onto the host by the OpenBao Agent.
 
 # The repo root on the controller, where the role copies configs from.
 repo_dir: "{{ inventory_dir }}/../.."

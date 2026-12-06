@@ -47,7 +47,7 @@ observability_services:
       - { src: blackbox-exporter/config, restart: true }
     data: []
 
-# OpenBao's certificate on this workstation (homelab/tang, openbao role).
+# OpenBao's certificate on this workstation (homelab/tango, openbao role).
 openbao_ca_local: "{{ lookup('env', 'HOME') }}/homelab-secrets/openbao/tls.crt"
 
 # Rootless Podman: the system user's Quadlets, its user manager, and the

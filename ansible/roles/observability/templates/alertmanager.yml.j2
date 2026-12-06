@@ -24,7 +24,7 @@ receivers:
   # inline templating mode. See ntfy-template.yml for details.
   # Both topics are reserved on ntfy.sh: publishing needs the account's access
   # token, written next to this file by the OpenBao Agent
-  # (kv/application/alertmanager, homelab/tang).
+  # (kv/application/alertmanager, homelab/tango).
   - name: ntfy
     webhook_configs:
       - url: 'https://ntfy.sh/kdehairy_uptime_alert?{{ ntfy_query }}'
