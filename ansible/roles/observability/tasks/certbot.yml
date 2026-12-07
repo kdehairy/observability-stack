@@ -1,0 +1,84 @@
+---
+# Let's Encrypt certificates for nginx, one per domain in certbot_domains,
+# issued with the DNS-01 challenge through Cloudflare, so nothing has to be
+# reachable from the internet. Imported before nginx.yml so the certificates
+# exist before nginx's config check on a fresh host.
+- name: Install certbot and its Cloudflare DNS plugin
+  community.general.pacman:
+    name: [certbot, certbot-dns-cloudflare]
+    state: present
+
+- name: Create /etc/letsencrypt and its deploy hooks folder
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [/etc/letsencrypt, /etc/letsencrypt/renewal-hooks/deploy]
+
+# cloudflare.ini (dns_cloudflare_api_token) is written by the OpenBao Agent on
+# this host (homelab/tango, kv/application/certbot).
+- name: Check for the Cloudflare credentials from OpenBao
+  ansible.builtin.stat:
+    path: /etc/letsencrypt/cloudflare.ini
+  register: certbot_cloudflare_ini
+
+- name: Fail without the Cloudflare credentials
+  ansible.builtin.assert:
+    that: certbot_cloudflare_ini.stat.exists
+    fail_msg: >-
+      /etc/letsencrypt/cloudflare.ini doesn't exist. It comes from the OpenBao
+      Agent: store kv/application/certbot (cloudflare_api_token) and run
+      `ansible-playbook openbao-clients.yml -l cloud` in homelab/tango/ansible
+      first (docs/Homelab secrets in OpenBao.md).
+    quiet: true
+
+# Safe to run on every deploy: while a certificate is valid and not within 30
+# days of expiry, certbot sends no request (--keep-until-expiring).
+# --cert-name keeps each domain in its own lineage at live/<domain>/, the path
+# nginx uses, instead of a new -0001 copy.
+- name: Issue a certificate per domain
+  ansible.builtin.command:
+    argv: >-
+      {{ ['certbot', 'certonly', '--non-interactive', '--agree-tos',
+          '--dns-cloudflare',
+          '--dns-cloudflare-credentials', '/etc/letsencrypt/cloudflare.ini',
+          '--keep-until-expiring',
+          '--cert-name', item, '--domains', item]
+         + (['--email', certbot_email] if certbot_email else []) }}
+  loop: "{{ certbot_domains }}"
+  register: certbot_issue
+  changed_when: "'no action taken' not in (certbot_issue.stdout ~ certbot_issue.stderr)"
+  notify: Reload nginx
+
+# Renewal uses the package's certbot-renew.timer/.service. `renew` reuses each
+# certificate's settings in /etc/letsencrypt/renewal/, including the DNS
+# plugin, and runs the scripts in renewal-hooks/deploy/ after each renewal.
+- name: Reload nginx after a renewal
+  ansible.builtin.copy:
+    dest: /etc/letsencrypt/renewal-hooks/deploy/reload-nginx
+    content: |
+      #!/bin/sh
+      # Managed by Ansible (observability-stack, certbot.yml).
+      # Run by certbot after it renewed a certificate.
+      exec systemctl reload nginx.service
+    owner: root
+    group: root
+    mode: "0755"
+
+# An earlier version of this role installed its own units here, which
+# override the package's.
+- name: Remove the overrides of the package's renewal units
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}"
+    state: absent
+  loop: [certbot-renew.service, certbot-renew.timer]
+  register: certbot_unit_overrides
+
+- name: Enable the certbot renewal timer
+  ansible.builtin.systemd_service:
+    name: certbot-renew.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ certbot_unit_overrides is changed }}"

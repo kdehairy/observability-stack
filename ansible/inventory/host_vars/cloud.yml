@@ -25,3 +25,14 @@ ports:
   alertmanager: 9093
   loki: 3100
 
+# Let's Encrypt certificates for the nginx sites: one separate certificate per
+# domain, issued with the DNS-01 challenge through Cloudflare, each under
+# /etc/letsencrypt/live/<domain>/.
+certbot_domains:
+  - homeassistant.eldoheiri.com
+  - darwish.eldoheiri.com
+
+# Only used to register an ACME account when this host has none yet; empty
+# keeps the existing account.
+certbot_email: ""
+

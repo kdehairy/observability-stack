@@ -41,6 +41,10 @@
   vars: { svc_name: blackbox-exporter }
   tags: [blackbox, containers]
 
+- name: certbot
+  ansible.builtin.import_tasks: certbot.yml
+  tags: [certbot]
+
 - name: Nginx
   ansible.builtin.import_tasks: nginx.yml
   tags: [nginx]

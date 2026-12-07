@@ -11,7 +11,7 @@ Monitoring stack on `cloud`, as Podman Quadlets:
 | Blackbox Exporter | 9115 | rootless |
 | Fluent Bit (syslog → Loki) | 514 tcp+udp | rootful, host network |
 
-Also managed on the host: nginx (reverse proxy), syslog-ng, logrotate, fail2ban, nftables.
+Also managed on the host: nginx (reverse proxy), certbot (Let's Encrypt), syslog-ng, logrotate, fail2ban, nftables.
 
 ## Settings
 
@@ -20,12 +20,15 @@ Also managed on the host: nginx (reverse proxy), syslog-ng, logrotate, fail2ban,
 - `data_dir`: persistent state (`/home/prometheus/data`)
 - `monitoring_user`: user the containers run as (`prometheus`)
 - `dns_servers`, `ports`
+- `certbot_domains`: one Let's Encrypt certificate per domain, issued over DNS-01 through Cloudflare, under `/etc/letsencrypt/live/<domain>/`. Every deploy runs certbot, but it sends no request while a certificate has more than 30 days left. The package's `certbot-renew.timer` renews them, and a deploy hook reloads nginx after each renewal.
+- `certbot_email`: only used to register an ACME account if the host has none
 
 ## Secrets
 
 From OpenBao, written by the OpenBao Agent (`homelab/tango/ansible`, `openbao-clients.yml -l cloud`). The deploy fails without them:
 - `kv/application/grafana` (`admin_password`, `secret_key`) → `INSTALL_DIR/grafana/grafana.env`
 - `kv/application/alertmanager` (`ntfy_token`) → `INSTALL_DIR/alertmanager/config/ntfy-token`
+- `kv/application/certbot` (`cloudflare_api_token`, Zone:DNS:Edit) → `/etc/letsencrypt/cloudflare.ini`
 
 The admin password only applies to a new Grafana database; change it with `grafana cli admin reset-admin-password`. Never change `secret_key` (encrypts stored credentials). See `homelab/tango/docs/Homelab secrets in OpenBao.md`.
 
@@ -38,7 +41,7 @@ make deploy ARGS="--tags grafana"   # one component
 make uninstall                      # remove containers and units; configs, data and user are kept
 ```
 
-Tags: `prometheus`, `grafana`, `loki`, `fluent_bit`, `alertmanager`, `blackbox` (`containers` = all six), `nginx`, `syslog_ng`, `logrotate`, `fail2ban`, `firewall`.
+Tags: `prometheus`, `grafana`, `loki`, `fluent_bit`, `alertmanager`, `blackbox` (`containers` = all six), `certbot`, `nginx`, `syslog_ng`, `logrotate`, `fail2ban`, `firewall`.
 
 Files are copied, not synced: a file removed from the repo must be deleted from `INSTALL_DIR` by hand.
 
