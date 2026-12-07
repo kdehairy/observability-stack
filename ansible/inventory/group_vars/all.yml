@@ -5,3 +5,11 @@
 
 # The repo root on the controller, where the role copies configs from.
 repo_dir: "{{ inventory_dir }}/../.."
+
+# Each host's sudo password: OpenBao kv/user/kdehairy/<host>, key
+# sudo-password, synced to this workstation by `bao-sync-user` (~/.dotfiles).
+# Ansible resolves it even with become off, so localhost (delegated tasks,
+# which never use sudo) gets none instead of a missing file.
+ansible_become_password: >-
+  {{ '' if inventory_hostname == 'localhost' else
+     lookup('ansible.builtin.file', lookup('ansible.builtin.env', 'HOME') ~ '/.secrets/' ~ inventory_hostname ~ '.sudo-password') }}

@@ -32,7 +32,7 @@ The admin password only applies to a new Grafana database; change it with `grafa
 ## Deploy
 
 ```bash
-make check                          # dry run with diff (asks for sudo password)
+make check                          # dry run with diff (sudo password from ~/.secrets/cloud.sudo-password)
 make deploy                         # apply everything
 make deploy ARGS="--tags grafana"   # one component
 make uninstall                      # remove containers and units; configs, data and user are kept
