@@ -74,7 +74,7 @@ Files are copied, not synced: a file removed from the repo must be deleted from 
 
 Network alerts use `for: 3m` so the nightly PPPoE reconnect doesn't fire them.
 
-**Alertmanager** → ntfy.sh topics `kdehairy_uptime_alert` and `kdehairy_home_monitors` (Grafana alerts). Severity → priority: critical = urgent, warning = high, info = low. Groups: 30s wait, 5m interval, 4h repeat; resolved alerts sent.
+**Alertmanager** → ntfy.sh topics `kdehairy_uptime_alert` and `kdehairy_home_monitors` (Grafana alerts). Severity → priority: critical = urgent, warning = high, info = low. Groups: 30s wait, 5m interval, 4h repeat; resolved alerts sent. The notification title is the rule's `summary` annotation, so give every rule one that says what is wrong and where; the `description` is the firing body, so make it about what to do.
 
 **Grafana dashboards** (`grafana-dashboards/`, `Homelab` folder; UI edits are overwritten when the file changes):
 - `networking`: RTT, loss and jitter per WAN segment, plus router WAN/PPPoE and WiFi events from Loki

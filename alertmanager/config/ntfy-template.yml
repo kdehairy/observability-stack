@@ -10,14 +10,21 @@
 # Priority is computed here from the alert's own severity label, so a single
 # receiver per ntfy topic covers every severity (critical -> urgent, warning
 # -> high, info -> low, anything else -> default).
+#
+# The title says what is happening (the rule's summary annotation), so the
+# notification reads without opening it. A firing message holds the start
+# time, the description (what to do) and the Prometheus link; a resolved one
+# only how long it lasted. Times are UTC. The link is plain text because
+# ntfy.sh doesn't template the click or actions parameters.
 title: |
-  {{ if eq .status "firing" }}🚨 Alert: {{ (first .alerts).labels.instance }}{{ else }}✅ Resolved: {{ (first .alerts).labels.instance }}{{ end }}
+  {{ $a := first .alerts }}{{ if eq .status "firing" }}🚨 {{ else }}✅ {{ end }}{{ with $a.annotations.summary }}{{ . }}{{ else }}{{ $a.labels.alertname }} on {{ $a.labels.instance }}{{ end }}
 message: |
-  Severity: {{ (first .alerts).labels.severity }}
-  Starts at: {{ (first .alerts).startsAt }}
-  {{ if eq (first .alerts).status "resolved" }}Ends at: {{ (first .alerts).endsAt }}
-  {{ end }}{{ if (first .alerts).annotations.summary }}Summary: {{ (first .alerts).annotations.summary }}
-  {{ end }}{{ if (first .alerts).annotations.description }}Description: {{ (first .alerts).annotations.description }}
-  {{ end }}Source: {{ (first .alerts).generatorURL }}
+  {{ $a := first .alerts }}{{ $s := toDate "2006-01-02T15:04:05Z07:00" $a.startsAt -}}
+  {{ if eq $a.status "resolved" }}{{ $e := toDate "2006-01-02T15:04:05Z07:00" $a.endsAt -}}
+  Resolved after {{ duration (sub (unixEpoch $e) (unixEpoch $s)) | durationRound }} ({{ dateInZone "15:04" $s "UTC" }} → {{ dateInZone "15:04" $e "UTC" }}).
+  {{- else }}Since: {{ dateInZone "15:04" $s "UTC" }}
+  {{ with $a.annotations.description }}{{ . }}
+  {{ end }}
+  {{ $a.generatorURL }}{{ end }}
 priority: |
   {{ if eq (first .alerts).labels.severity "critical" }}urgent{{ else if eq (first .alerts).labels.severity "warning" }}high{{ else if eq (first .alerts).labels.severity "info" }}low{{ else }}default{{ end }}
