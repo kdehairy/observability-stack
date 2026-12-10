@@ -9,5 +9,5 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "{{ $labels.instance }} is down"
+          summary: "{{ with $labels.name }}{{ . }}{{ else }}{{ $labels.instance }}{{ end }} is down"
           description: "Probe for {{ $labels.instance }} (job: {{ $labels.job }}) has been failing for more than 5 minutes."

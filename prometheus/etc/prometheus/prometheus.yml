@@ -50,17 +50,24 @@ scrape_configs:
   - job_name: blackbox-probes
     scrape_interval: 30s
     metrics_path: /probe
+    # One group per target: `name` is what the ProbeDown notification calls it.
     static_configs:
-      - targets:
-        - http://homeassistant.home:8123
-        - http://darwish.cloud.home/health
-        - http://model.cloud.home/health
+      - targets: ['http://homeassistant.home:8123']
         labels:
           module: http_2xx
-      - targets:
-        - 192.168.50.1
+          name: Home Assistant
+      - targets: ['http://darwish.cloud.home/health']
+        labels:
+          module: http_2xx
+          name: OpenWebUI
+      - targets: ['http://model.cloud.home/health']
+        labels:
+          module: http_2xx
+          name: llama.cpp
+      - targets: ['192.168.50.1']
         labels:
           module: icmp
+          name: Router
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target

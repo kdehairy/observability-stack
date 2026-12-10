@@ -18,10 +18,11 @@ groups:
           description: "https://192.168.50.82:8200 has been sealed, uninitialized or unreachable for 15 minutes. After a Pi reboot, unseal it: `bao operator unseal` on your workstation, or the web UI. Secret changes don't reach the hosts until then."
 
       - alert: OpenBaoCertExpiringSoon
-        expr: probe_ssl_earliest_cert_expiry{job="openbao"} - time() < 30 * 86400
+        # In days, so the summary can show a whole number.
+        expr: (probe_ssl_earliest_cert_expiry{job="openbao"} - time()) / 86400 < 30
         for: 1h
         labels:
           severity: warning
         annotations:
-          summary: "OpenBao's certificate expires in {{ $value | humanizeDuration }}"
+          summary: 'OpenBao certificate on {{ $labels.instance }} expires in {{ printf "%.0f" $value }} days'
           description: "Renew it: delete /etc/openbao/tls/tls.crt on the Pi, run site.yml --tags openbao, then openbao-clients.yml for every client and `make deploy` here (homelab/tango, docs/OpenBao on the Pi (Podman).md)."

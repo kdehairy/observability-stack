@@ -14,7 +14,7 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "Tang on {{ $labels.instance }} is not answering"
+          summary: "Tang on {{ $labels.instance }} is down. No locked server will auto-unlock"
           description: "http://192.168.50.82/adv has failed for 2 minutes. While Tang is down, the NUC can't unlock its disk by itself on reboot: don't reboot it, or be ready to type the passphrase. Check `systemctl status tangd.socket` on the Pi."
 
       - alert: TangHostExporterDown
@@ -34,7 +34,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Root filesystem on {{ $labels.instance }} is {{ $value | humanizePercentage }} free"
+          summary: "Low disk on {{ $labels.instance }}: {{ $value | humanizePercentage }} free"
           description: "Less than 15% free on the Tang Pi's root filesystem. Tang needs very little, so check for logs or apt caches filling it."
 
       - alert: TangHostTemperatureHigh
@@ -43,7 +43,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.instance }} is at {{ $value }}°C"
+          summary: '{{ $labels.instance }} is running hot: {{ printf "%.0f" $value }}°C'
           description: "The Tang Pi's SoC has been above 75°C for 10 minutes. A Pi 4 starts throttling at 80°C."
 
       # Unattended upgrades never reboot the Pi (the NUC depends on Tang), so
