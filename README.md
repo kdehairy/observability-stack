@@ -53,7 +53,7 @@ Files are copied, not synced: a file removed from the repo must be deleted from 
 
 **Blackbox probes:**
 - `blackbox-probes`: HTTP to Home Assistant, OpenWebUI (`darwish.cloud.home/health`) and llama.cpp (`model.cloud.home/health`); ICMP to the router. Each target has a `name` label, which ProbeDown uses as its notification title (`llama.cpp is down`), so give a new target one too.
-- `tang`: `http://192.168.50.82/adv`, must return the advertisement (`cloud` unlocks its disk through it at boot)
+- `tang`: `http://192.168.50.82/adv`, must return the advertisement (`cloud` and `ai` unlock their disks through it at boot)
 - `openbao`: `https://192.168.50.82:8200/v1/sys/health`, up only when unsealed; cert verified against `~/homelab-secrets/openbao/tls.crt`
 - `blackbox-wan` (ICMP every 10s, by `segment`): `lan` 192.168.50.1, `isp_gateway` 195.190.228.4, `isp_core` 195.121.1.34, `internet` 1.1.1.1/8.8.8.8/9.9.9.9. If `isp_gateway` fails after a PPPoE reconnect, check `nvram get wan0_gateway` on the router
 
@@ -64,7 +64,7 @@ Files are copied, not synced: a file removed from the repo must be deleted from 
 | `NetworkLatencyHigh` | warning | avg RTT > 20ms lan, 25ms isp, 50ms internet |
 | `NetworkPacketLoss` | warning | > 5% probes lost |
 | `NetworkJitterHigh` | warning | RTT stddev > 15ms |
-| `TangDown` | critical | `/adv` probe failing 2m; NUC can't unlock on reboot |
+| `TangDown` | critical | `/adv` probe failing 2m; NUC and AI box can't unlock on reboot |
 | `TangHostExporterDown` | warning | exporter down 5m |
 | `TangHostDiskLow` | warning | root < 15% free for 15m |
 | `TangHostTemperatureHigh` | warning | SoC > 75°C for 10m |

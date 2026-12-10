@@ -1,8 +1,9 @@
 # Alerts for the Tang server on the Pi (tango, 192.168.50.82).
 #
-# The NUC (cloud) unlocks its LUKS disk at boot by asking Tang for its key. If
-# Tang is down when the NUC reboots, the NUC waits at the passphrase prompt
-# until someone types it (or Tang comes back within the initramfs' 10 minutes).
+# The NUC (cloud) and the AI box (ai) unlock their LUKS disks at boot by asking
+# Tang for the key. If Tang is down when one of them reboots, it waits at the
+# passphrase prompt until someone types it (or Tang comes back within the
+# initramfs' 10 minutes).
 # Jobs: `tang` (blackbox probe of /adv, see prometheus.yml) and `tango-node`
 # (prometheus-node-exporter on the Pi).
 groups:
@@ -15,7 +16,7 @@ groups:
           severity: critical
         annotations:
           summary: "Tang on {{ $labels.instance }} is down. No locked server will auto-unlock"
-          description: "http://192.168.50.82/adv has failed for 2 minutes. While Tang is down, the NUC can't unlock its disk by itself on reboot: don't reboot it, or be ready to type the passphrase. Check `systemctl status tangd.socket` on the Pi."
+          description: "http://192.168.50.82/adv has failed for 2 minutes. While Tang is down, the NUC and the AI box can't unlock their disks by themselves on reboot: don't reboot them, or be ready to type the passphrase. Check `systemctl status tangd.socket` on the Pi."
 
       - alert: TangHostExporterDown
         expr: up{job="tango-node"} == 0
@@ -46,7 +47,7 @@ groups:
           summary: '{{ $labels.instance }} is running hot: {{ printf "%.0f" $value }}°C'
           description: "The Tang Pi's SoC has been above 75°C for 10 minutes. A Pi 4 starts throttling at 80°C."
 
-      # Unattended upgrades never reboot the Pi (the NUC depends on Tang), so
+      # Unattended upgrades never reboot the Pi (the NUC and the AI box depend on Tang), so
       # this is the reminder to reboot it by hand.
       - alert: TangHostRebootRequired
         expr: node_reboot_required{job="tango-node"} > 0
@@ -55,4 +56,4 @@ groups:
           severity: info
         annotations:
           summary: "{{ $labels.instance }} needs a reboot"
-          description: "An installed update (usually a kernel) needs a reboot of the Tang Pi. Pick a moment when the NUC isn't rebooting, then `sudo reboot` the Pi."
+          description: "An installed update (usually a kernel) needs a reboot of the Tang Pi. Pick a moment when neither the NUC nor the AI box is rebooting, then `sudo reboot` the Pi."
