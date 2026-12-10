@@ -31,6 +31,10 @@ ports:
 certbot_domains:
   - homeassistant.eldoheiri.com
   - darwish.eldoheiri.com
+  # The public name for the AI box's llama.cpp (Baloza-v0.3). This vhost does no
+  # authentication of its own: it terminates TLS, allowlists paths and rate-limits,
+  # and llama.cpp checks the Bearer key. See nginx/sites-available/baloza.conf.
+  - baloza.eldoheiri.com
 
 # Only used to register an ACME account when this host has none yet; empty
 # keeps the existing account.

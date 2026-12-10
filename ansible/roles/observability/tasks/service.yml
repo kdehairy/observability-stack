@@ -75,6 +75,30 @@
     quiet: true
   when: svc_name == 'grafana'
 
+# llama-api-key (the Bearer key Prometheus sends when scraping llama.cpp's
+# /metrics) is written into the prometheus config folder by the OpenBao Agent on
+# this host (homelab/tango, kv/application/llama). llama.cpp requires it on
+# everything except /health, so without the file the scrape is a silent 401:
+# up{job="ai-llama"} goes to 0 and nothing alerts on that, which is why the
+# deploy checks for it instead of letting the container start without it.
+- name: "{{ svc_name }} | Check for the llama scrape key from OpenBao"
+  ansible.builtin.stat:
+    path: "{{ install_dir }}/prometheus/etc/prometheus/llama-api-key"
+  register: svc_llama_key
+  when: svc_name == 'prometheus'
+
+- name: "{{ svc_name }} | Fail without the llama scrape key"
+  ansible.builtin.assert:
+    that: svc_llama_key.stat.exists
+    fail_msg: >-
+      {{ install_dir }}/prometheus/etc/prometheus/llama-api-key doesn't exist.
+      It comes from the OpenBao Agent: store kv/application/llama (api_key) and
+      run `ansible-playbook openbao-clients.yml -l ai,cloud` in
+      homelab/tango/ansible first (docs/Homelab secrets in OpenBao.md). Without
+      it the ai-llama scrape returns 401.
+    quiet: true
+  when: svc_name == 'prometheus'
+
 # OpenBao's self-signed certificate, so the blackbox probe of OpenBao's health
 # endpoint can verify it. Public; copied from the workstation, where the
 # homelab/tango openbao role put it.

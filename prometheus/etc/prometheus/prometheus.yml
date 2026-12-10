@@ -34,6 +34,14 @@ scrape_configs:
   - job_name: 'ai-llama'
     scrape_interval: 30s
     metrics_path: /metrics
+    # llama.cpp now requires its API key on every endpoint except /health and
+    # /v1/health, including /metrics. The file is rendered by the OpenBao Agent
+    # (homelab/tango, host_vars/cloud.yml -> kv/application/llama) into the folder
+    # already mounted at /etc/prometheus. It is re-read on every scrape, so a
+    # rotation needs no Prometheus restart.
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/llama-api-key
     static_configs:
       - targets: ['model.cloud.home']
         labels:
@@ -64,6 +72,14 @@ scrape_configs:
         labels:
           module: http_2xx
           name: llama.cpp
+      # baloza.eldoheiri.com, through cloud's own nginx. This resolves to the WAN
+      # IP and comes back in through the router's hairpin NAT, so it proves the
+      # vhost, certificate and upstream, not reachability from the internet: that
+      # still needs a manual test from a non-LAN network.
+      - targets: ['https://baloza.eldoheiri.com/health']
+        labels:
+          module: http_2xx
+          name: Baloza (public)
       - targets: ['192.168.50.1']
         labels:
           module: icmp
