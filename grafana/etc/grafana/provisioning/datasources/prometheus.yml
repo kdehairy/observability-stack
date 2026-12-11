@@ -1,0 +1,12 @@
+apiVersion: 1
+
+# The UID is pinned because the alert rules (provisioning/alerting/) refer to
+# the datasource by it. It is the UID the datasource got when it was first
+# created in the UI, so this takes over that datasource instead of adding one.
+datasources:
+  - name: prometheus
+    uid: ff00thp4q639cc
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true

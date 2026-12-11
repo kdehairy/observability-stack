@@ -75,7 +75,14 @@ Files are copied, not synced: a file removed from the repo must be deleted from 
 
 Network alerts use `for: 3m` so the nightly PPPoE reconnect doesn't fire them.
 
-**Alertmanager** → ntfy.sh topics `kdehairy_uptime_alert` and `kdehairy_home_monitors` (Grafana alerts). Severity → priority: critical = urgent, warning = high, info = low. Groups: 30s wait, 5m interval, 4h repeat; resolved alerts sent. The notification title is the rule's `summary` annotation, so give every rule one that says what is wrong and where; the `description` is the firing body, so make it about what to do.
+**Alertmanager** → ntfy.sh topics `kdehairy_uptime_alert` and `kdehairy_home_monitors` (Grafana alerts). Severity → priority: critical = urgent, warning = high, info = low. Groups: 30s wait, 5m interval, 4h repeat; resolved alerts sent. The notification title is the rule's `summary` annotation, so give every rule one that says what is wrong and where; the `description` is the firing body, so make it about what to do. 
+
+**Grafana alerts** (`grafana/etc/grafana/provisioning/alerting/homelab.yml`, with their contact point and policy; read-only in the UI, so edit the file and deploy `--tags grafana`):
+- `AI Stack`: GPU VRAM near OOM, swap-out churn, `/data` and `/` space low, MoE expert pages evicted, llama model failed to load
+- `cloud.home`: `/home` over 50% for a day
+- `energy`: no solar energy data from Home Assistant for 18h
+
+Set `noDataState` to OK unless the rule is about missing data: otherwise a host that is off sends every rule's summary as if it had fired. Notification links use Grafana's `root_url` (`grafana.ini`).
 
 **Grafana dashboards** (`grafana-dashboards/`, `Homelab` folder; UI edits are overwritten when the file changes):
 - `networking`: RTT, loss and jitter per WAN segment, plus router WAN/PPPoE and WiFi events from Loki

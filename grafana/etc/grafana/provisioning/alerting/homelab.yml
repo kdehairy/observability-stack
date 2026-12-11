@@ -1,0 +1,313 @@
+# Grafana-managed alert rules, and the route that sends them to Alertmanager
+# (which forwards them to the kdehairy_home_monitors ntfy topic, see
+# templates/alertmanager.yml.j2).
+#
+# Grafana reads this only at startup, and rules provisioned from a file can't be
+# edited in the UI: change them here and `make deploy ARGS="--tags grafana"`.
+# The summary is the notification title and the description its body (see
+# alertmanager/config/ntfy-template.yml). Set noDataState to OK unless the rule
+# is about missing data, or a host that is off sends every rule's summary as if
+# it had fired.
+#
+# Datasource UIDs are pinned in provisioning/datasources/.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: alertmanager
+    receivers:
+      - uid: dfn7joo92x5hcb
+        type: prometheus-alertmanager
+        settings:
+          url: http://alertmanager:9093
+
+policies:
+  - orgId: 1
+    receiver: alertmanager
+    group_by: [grafana_folder, alertname]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
+
+groups:
+  - orgId: 1
+    name: ai_stack_alerts
+    folder: AI Stack
+    interval: 1m
+    rules:
+      - uid: efzj7yr4p2uiod
+        title: GPU VRAM near OOM
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: ff00thp4q639cc
+            model:
+              expr: 'gpu_free_vram{gpu_id=~"0|1"}'
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: reduce, expression: A, reducer: last, refId: C }
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: C
+              conditions: [{ evaluator: { type: lt, params: [128] } }]
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 2m
+        labels: { service: llama, severity: warning }
+        annotations:
+          summary: 'GPU{{ with $labels.gpu_id }} {{ . }}{{ end }} on ai almost out of VRAM{{ with $values.C }}: {{ humanize .Value }} MiB free{{ end }}'
+          description: >-
+            The next allocation (image input, desktop) may OOM llama.cpp. --fit
+            leaves ~1 GiB per card at load, so something else is eating it. If it
+            repeats on GPU 0 (desktop + mmproj), raise its fit-target in
+            services/llama/models.ini (e.g. fit-target = 1536,1024).
+
+      - uid: afzj7zox8ml1ca
+        title: Active swap-out churn
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: ff00thp4q639cc
+            model:
+              expr: 'rate(node_vmstat_pswpout[5m])'
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: reduce, expression: A, reducer: last, refId: C }
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: C
+              conditions: [{ evaluator: { type: gt, params: [100] } }]
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 10m
+        labels: { service: host, severity: warning }
+        annotations:
+          summary: 'ai is swapping{{ with $values.C }}: {{ humanize .Value }} pages/s{{ end }} for 10 min'
+          description: >-
+            Swap holds other programs' memory (containers, desktop), not the
+            model. Usual causes: repeated model reloads or a growing container
+            (`docker stats`).
+
+      - uid: bfzj809aibj7kf
+        title: /data disk space low
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: ff00thp4q639cc
+            model:
+              expr: 'node_filesystem_avail_bytes{mountpoint="/data"} / 1024^3'
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: reduce, expression: A, reducer: last, refId: C }
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: C
+              conditions: [{ evaluator: { type: lt, params: [500] } }]
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 10m
+        labels: { service: host, severity: warning }
+        annotations:
+          summary: 'Low disk on ai /data{{ with $values.C }}: {{ humanize .Value }} GiB free{{ end }}'
+          description: >-
+            A model download is 95-190 GB, so the next one may not fit. `docker
+            image prune` reclaims old llama builds in /data/docker. OpenWebUI data
+            is also here.
+
+      - uid: eg082rypsg2dcb
+        title: Expert pages evicted during generation
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: ff00thp4q639cc
+            model:
+              expr: 'min_over_time(rate(node_vmstat_pgmajfault[1m])[5m:1m]) and on() (max_over_time(llamacpp:requests_processing[2m]) > 0)'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: reduce, expression: A, reducer: last, refId: C }
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: C
+              conditions: [{ evaluator: { type: gt, params: [200] } }]
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        labels: { service: llama, severity: warning }
+        annotations:
+          summary: 'llama.cpp decode slowed{{ with $values.C }}: {{ humanize .Value }} major faults/s{{ end }}'
+          description: >-
+            The kernel is evicting the model's CPU-side MoE expert pages, and
+            llama re-reads them from NVMe (362/s took decode from ~18 to 11
+            tok/s). Check the 'Model Pages in RAM & Major Faults' and 'RAM
+            Overview' panels and `docker stats`. Can also fire on a long first
+            request right after a llama restart. Confirm llama is the faulting
+            process: awk '{print $12}' /proc/$(pgrep -x llama-server | tail -1)/stat
+
+      - uid: fg082xipia5fkb
+        title: Root filesystem space low
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: ff00thp4q639cc
+            model:
+              expr: 'node_filesystem_avail_bytes{mountpoint="/"} / 1024^3'
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: reduce, expression: A, reducer: last, refId: C }
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: C
+              conditions: [{ evaluator: { type: lt, params: [5] } }]
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 10m
+        labels: { service: host, severity: warning }
+        annotations:
+          summary: 'Low disk on ai /{{ with $values.C }}: {{ humanize .Value }} GiB free{{ end }}'
+          description: >-
+            Check /var/log (nginx *.json access logs: is `make install-logrotate`
+            deployed?) and `journalctl --disk-usage`. A full root filesystem
+            breaks syslog-ng, journald, nginx and logins.
+
+      - uid: dg0835zefwg00a
+        title: llama model failed to load
+        condition: B
+        data:
+          - refId: A
+            queryType: instant
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: P8E80F9AEF21F6940
+            model:
+              expr: 'sum(count_over_time({ident="llama", job="systemd"} |= "failed to load" [5m]))'
+              queryType: instant
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: reduce, expression: A, reducer: last, refId: C }
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: C
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 0s
+        labels: { service: llama, severity: critical }
+        annotations:
+          summary: llama.cpp failed to load a model
+          description: >-
+            Run `journalctl -u llama | grep -B5 -E 'failed to load|ASSERT|out of
+            memory'`. Common causes: OOM at fit/alloc, LLAMA_VERSION too old for
+            the architecture, a missing GGUF/mmproj/draft file, or an
+            experimental option crashing.
+
+  - orgId: 1
+    name: daily_group
+    folder: cloud.home
+    interval: 1d
+    rules:
+      - uid: ffn7mgoiy7xmob
+        title: Disk Usage
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 21600, to: 0 }
+            datasourceUid: ff00thp4q639cc
+            model:
+              expr: 'disk_used_percent{path="/home", host="cloud"}'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [50] } }]
+              refId: C
+        dashboardUid: adrrpg6
+        panelId: 1
+        noDataState: OK
+        execErrState: Error
+        for: 1d
+        labels: { severity: warning }
+        annotations:
+          __dashboardUid__: adrrpg6
+          __panelId__: '1'
+          summary: 'cloud /home is over 50% full{{ with $values.A }}: {{ printf "%.0f" .Value }}% used{{ end }}'
+          description: 'Find what grew: `sudo du -xh --max-depth=2 /home | sort -h | tail`'
+
+  - orgId: 1
+    name: hourly_group
+    folder: energy
+    interval: 1h
+    rules:
+      - uid: cfn7nrkzave9se
+        title: Energy Produced Data
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: ff00thp4q639cc
+            model:
+              expr: 'sum(hass_sensor_energy_kwh{entity="sensor.solax_sxzl5xdyc8_total_energy"})'
+              interval: 1h
+              instant: false
+              range: true
+              refId: A
+          # A missing value becomes -1, so "no data" is what the threshold catches.
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              settings: { mode: replaceNN, replaceWithValue: -1 }
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions: [{ evaluator: { type: lt, params: [0] } }]
+              refId: C
+        dashboardUid: ad8df9g
+        panelId: 6
+        noDataState: Alerting
+        execErrState: Error
+        for: 18h
+        labels: { instance: Solar Inverter, severity: warning }
+        annotations:
+          __dashboardUid__: ad8df9g
+          __panelId__: '6'
+          summary: No solar energy data from Home Assistant for 18h
+          description: Check the SolaX integration in Home Assistant (`sensor.solax_sxzl5xdyc8_total_energy`).
